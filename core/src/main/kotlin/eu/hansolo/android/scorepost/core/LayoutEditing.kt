@@ -226,6 +226,33 @@ fun Library.setPartLook(leagueId: String, kind: PostKind, part: String, field: S
     return editText(leagueId, kind, "parts", if (parts.isEmpty()) null else JsonObject(parts))
 }
 
+/** Like [setPartLook], but kept in the text settings for every kind of post, Game Day too. */
+fun Library.setTextPart(leagueId: String, kind: PostKind, part: String, field: String, value: JsonPrimitive?): Library {
+    val league: LeagueEntry = manifest.leagues.find { it.id == leagueId } ?: return this
+    val text: JsonObject? = (decodeLooks(league)[kind.key] as? JsonObject)?.get("text") as? JsonObject
+    val parts: MutableMap<String, JsonElement> = (text?.get("parts") as? JsonObject).orEmpty().toMutableMap()
+    val own: MutableMap<String, JsonElement> = (parts[part] as? JsonObject).orEmpty().toMutableMap()
+    if (value == null) own.remove(field) else own[field] = value
+    if (own.isEmpty()) parts.remove(part) else parts[part] = JsonObject(own)
+    return editText(leagueId, kind, "parts", if (parts.isEmpty()) null else JsonObject(parts))
+}
+
+/** Gives the other score the style of the home score ([fromHome]) or of the away score. */
+fun Library.copyScoreStyle(leagueId: String, kind: PostKind, fromHome: Boolean): Library {
+    val league: LeagueEntry = manifest.leagues.find { it.id == leagueId } ?: return this
+    val text: JsonObject = (decodeLooks(league)[kind.key] as? JsonObject)?.get("text") as? JsonObject ?: return this
+    val from: String = if (fromHome) "home" else "away"
+    val to: String = if (fromHome) "away" else "home"
+    var next: Library = this
+    listOf("ScoreFillHex", "ScoreOutlined", "ScoreGradient", "ScoreGlowHex", "ScoreBoxHex").forEach { key: String ->
+        next = next.editText(leagueId, kind, "$to$key", text["$from$key"])
+    }
+    val parts: MutableMap<String, JsonElement> = (text["parts"] as? JsonObject).orEmpty().toMutableMap()
+    val source: JsonElement? = parts["${from}Score"]
+    if (source == null) parts.remove("${to}Score") else parts["${to}Score"] = source
+    return next.editText(leagueId, kind, "parts", if (parts.isEmpty()) null else JsonObject(parts))
+}
+
 fun Library.setPlayerPart(leagueId: String, part: String, field: String, value: JsonPrimitive?): Library =
     setPartLook(leagueId, PostKind.PLAYER, part, field, value)
 

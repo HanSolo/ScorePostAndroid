@@ -47,8 +47,12 @@ data class GameDaySettings(
     val timeText      : String,
     private val styles: JsonObject
 ) {
-    fun style(item: String): ItemStyle = ItemStyle.of(styles[item] as? JsonObject)
+    fun style(item: String): ItemStyle =
+        ItemStyle.of(styles[item] as? JsonObject ?: styles[sharedItem(item)] as? JsonObject)
 }
+
+/** The style a team name starts from as long as it has none of its own. */
+private fun sharedItem(item: String): String = if (item == "homeName" || item == "awayName") "names" else item
 
 fun gameDaySettings(league: LeagueEntry): GameDaySettings {
     val setup: JsonObject = setupOf(league)
@@ -108,9 +112,11 @@ fun Library.setFreeLogos(leagueId: String, free: Boolean): Library = editSetup(l
 fun Library.setItemValue(leagueId: String, item: String, field: String, value: JsonPrimitive?): Library =
     editSetup(leagueId) { setup ->
         val styles: MutableMap<String, JsonElement> = (setup["styles"] as? JsonObject).orEmpty().toMutableMap()
-        val style: MutableMap<String, JsonElement> = (styles[item] as? JsonObject).orEmpty().toMutableMap()
+        val shared: JsonObject? = styles[sharedItem(item)] as? JsonObject
+        val style: MutableMap<String, JsonElement> = (styles[item] as? JsonObject ?: shared).orEmpty().toMutableMap()
         if (value == null) style.remove(field) else style[field] = value
-        if (style.isEmpty()) styles.remove(item) else styles[item] = JsonObject(style)
+        // An emptied team name keeps its entry, or the shared style would come back
+        if (style.isEmpty() && (sharedItem(item) == item || shared == null)) styles.remove(item) else styles[item] = JsonObject(style)
         if (styles.isEmpty()) setup.remove("styles") else setup["styles"] = JsonObject(styles)
     }
 

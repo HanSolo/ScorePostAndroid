@@ -11,6 +11,17 @@ Native Android version of ScorePost. Kotlin, Jetpack Compose, minSdk 29.
 2. Tests: `./gradlew :core:test`
 3. Run `app` on a device.
 
+## What's New (0.44)
+- Each score has its own style: size, font, filled or outlined, border, gradient, glow and box. **Copy style to…** makes the other one match.
+- Home and away team names, and the names shown for missing logos, are styled on their own. Game Day date and time are sized on their own.
+- These separate settings are Android only for now: iOS does not show them.
+
+## What's New (0.43)
+- Own icons can be imported in the Library ("Import" next to "Icons").
+
+## What's New (0.42)
+- New overlays can be imported in the Library ("Import" next to "Overlays").
+
 ## What's New (0.41)
 - The package name is now `eu.hansolo.android.scorepost`. Android treats this as a new app: export your data from the old one and import it here.
 

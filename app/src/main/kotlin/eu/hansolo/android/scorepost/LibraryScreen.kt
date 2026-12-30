@@ -105,6 +105,14 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
         if (uri != null) model.importFont(uri)
     }
 
+    val overlayPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) model.openOverlay(uri)
+    }
+
+    val iconImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) model.addIconToLibrary(uri)
+    }
+
     fun toggle(title: String) {
         closed = if (title in closed) closed - title else closed + title
         preferences.edit().putStringSet("closed", closed.toSet()).apply()
@@ -165,10 +173,11 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                 if (library != null) {
                     val manifest = library.manifest
                     item(key = "header.Overlays") {
-                        SectionHeader("Overlays", manifest.overlays.size, "Overlays" !in closed, { toggle("Overlays") })
+                        SectionHeader("Overlays", manifest.overlays.size, "Overlays" !in closed, { toggle("Overlays") },
+                                      "Import") { overlayPicker.launch(arrayOf("image/png")) }
                     }
                     if ("Overlays" !in closed) items(manifest.overlays, key = { "overlay.${it.id}" }) { overlay ->
-                        LibraryLine(overlay.name, "Change its area under Post, Design, Layout",
+                        LibraryLine(overlay.name, "Use it under Design, Style",
                               library.fileName(overlay.file)?.let(model::logoFile), onClick = {},
                               actions = listOf("Rename" to {
                                   renaming = Renaming(overlay.name) { name -> model.edit { it.renameOverlay(overlay.id, name) } }
@@ -198,7 +207,12 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                               }))
                     }
                     item(key = "header.Icons") {
-                        SectionHeader("Icons", manifest.icons.orEmpty().size, "Icons" !in closed, { toggle("Icons") })
+                        SectionHeader("Icons", manifest.icons.orEmpty().size, "Icons" !in closed, { toggle("Icons") },
+                                      "Import") {
+                            iconImporter.launch(arrayOf("image/*"))
+                            // Show the new entry
+                            if ("Icons" in closed) toggle("Icons")
+                        }
                     }
                     if ("Icons" !in closed) items(manifest.icons.orEmpty(), key = { "icon.${it.id}" }) { icon ->
                         LibraryLine(icon.name, null, library.fileName(icon.file)?.let(model::logoFile), onClick = {},
@@ -215,6 +229,14 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                 }
             }
         }
+    }
+
+    model.overlayDraft?.let { draft: OverlayDraft ->
+        OverlayDialog(draft, { saved: OverlayDraft ->
+            model.addOverlayToLibrary(saved)
+            // Show the new entry
+            if ("Overlays" in closed) toggle("Overlays")
+        }, { model.overlayDraft = null })
     }
 
     if (about) AboutDialog(onShowIntro = { about = false; onShowIntro() }, onClose = { about = false })

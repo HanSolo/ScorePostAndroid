@@ -42,9 +42,23 @@ internal object TeamName {
         return FittedName(rows, size, rows.indices.map { Box(box.x, box.y + it * height, box.width, height) })
     }
 
+    fun standInKey(slot: SlotKind): String = if (slot == SlotKind.HOME_LOGO) "homeStandIn" else "awayStandIn"
+
+    /** The rows of a name that stands in for a logo, with the own color, border and font of its side. */
+    internal fun standInLabels(name: FittedName, own: Node, sharedFont: String, fill: String, stroke: String?,
+                               sharedStroke: String): List<DrawItem.Label> {
+        val hollow: Boolean = own.bool("outlined") == true
+        val edge: String? = borderColor(stroke, own.bool("border"), own.string("strokeHex"), sharedStroke)
+        return name.rows.mapIndexed { index: Int, row: String ->
+            DrawItem.Label(name.boxes[index], row, own.string("fontName") ?: sharedFont, name.size,
+                           own.string("fillHex") ?: fill, edge, name.size * TeamName.STROKE * (own.double("borderWidth") ?: 1.0),
+                           hollow)
+        }
+    }
+
     /** Names for the logo slots of teams without a logo. */
     fun standIns(slots: List<Slot>, home: TeamEntry?, away: TeamEntry?, library: Library, font: String,
-                 measurer: TextMeasurer): Map<SlotKind, FittedName> =
+                 measurer: TextMeasurer, fontOf: (SlotKind) -> String = { font }): Map<SlotKind, FittedName> =
         slots.mapNotNull { slot: Slot ->
             val team: TeamEntry = when (slot.kind) {
                 SlotKind.HOME_LOGO -> home
@@ -52,6 +66,6 @@ internal object TeamName {
                 else               -> null
             } ?: return@mapNotNull null
             if (library.fileName(team.logo) != null) return@mapNotNull null
-            fit(team.name, font, slot.box, measurer)?.let { slot.kind to it }
+            fit(team.name, fontOf(slot.kind), slot.box, measurer)?.let { slot.kind to it }
         }.toMap()
 }

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScorePost for Android – User Guide</title>
+<style>:root{color-scheme:light dark}
+body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:42rem;margin:0 auto;padding:2rem 1rem}
+h1{font-size:1.6rem;line-height:1.25}h2{font-size:1.15rem;margin-top:2rem}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #8886;padding:.5rem;text-align:left;vertical-align:top}
+footer{margin-top:3rem;font-size:.9rem;opacity:.7}
+h2{border-top:1px solid #8884;padding-top:1.2rem}h3{font-size:1rem;margin-top:1.4rem}
+.toc{columns:2 14rem;padding-left:1.2rem}.tip{border-left:3px solid #F26B21;padding:.1rem .9rem;margin:1rem 0}
+li{margin:.25rem 0}code{font-size:.95em}</style>
+</head>
+<body>
+<p><a href="index.html">ScorePost</a> · <a href="guide.html">User Guide</a> · <a href="privacy.html">Privacy Policy</a> · <a href="data-safety.html">Data Safety</a></p>
+<h1>ScorePost for Android: User Guide</h1>
+<p>Halftime, final score, game day and player of the match images, made on your phone or tablet. This guide describes version 0.44.</p>
+<ul class="toc"><li><a href="#start">Quick start</a></li><li><a href="#library">Library: set up once</a></li><li><a href="#overlays">Your own overlays</a></li><li><a href="#editor">The Post screen</a></li><li><a href="#photo">Photo</a></li><li><a href="#match">Match</a></li><li><a href="#style">Style: the look of the whole post</a></li><li><a href="#elements">Elements: change one thing</a></li><li><a href="#move">Moving and aligning</a></li><li><a href="#sliders">Sliders and colors</a></li><li><a href="#save">Save and share</a></li><li><a href="#transfer">Backup and other devices</a></li><li><a href="#help">If something does not work</a></li></ul>
+
+<h2 id="start">Quick start</h2>
+<p>ScorePost makes four kinds of images: <strong>Halftime</strong>, <strong>Final</strong>, <strong>Game Day</strong> and <strong>Player</strong> (player of the match). It saves them to your device. It never posts anything itself: you share the image from your social media app.</p>
+<ol>
+<li>Open <strong>Library</strong> at the bottom. Tap the league button and choose <strong>New league…</strong></li>
+<li>Tap <strong>Add team</strong> for your team and your opponent.</li>
+<li>Open <strong>Post</strong> and choose <strong>Halftime</strong>.</li>
+<li>On the <strong>Photo</strong> tab, tap <strong>Choose photo</strong>.</li>
+<li>On the <strong>Match</strong> tab, choose home and away and enter the score.</li>
+<li>Tap <strong>Save</strong>. The image is in <code>Pictures/ScorePost</code>.</li>
+</ol>
+<h2 id="library">Library: set up once</h2>
+<p>The Library holds everything you reuse. Tap a section name to open or close it. Press and hold an entry to rename or delete it.</p>
+<h3>Leagues</h3>
+<p>A league has its own teams and its own design for each kind of post. Use one per competition or sport. The league button lets you switch, create, rename or delete a league and set a league icon. <strong>Deleting a league also deletes its teams and layouts, and this cannot be undone.</strong></p>
+<h3>Teams</h3>
+<p>Tap <strong>Add team</strong> and enter name and city. The logo is optional: without one, the team name is shown in its place. Tap a team to edit it or to remove its logo. Press and hold to move it to another league or delete it.</p>
+<h3>Overlays, sponsors, fonts and icons</h3>
+<table>
+<tr><th>Section</th><th>Button</th><th>What you can add</th><th>Used where</th></tr>
+<tr><td>Overlays</td><td>Import</td><td>PNG with transparency</td><td>Design → Style → Overlay and format</td></tr>
+<tr><td>Sponsors</td><td>Manage</td><td>Logo images</td><td>Design → Style → Sponsors</td></tr>
+<tr><td>Fonts</td><td>Import</td><td>TrueType and OpenType fonts</td><td>Design → Elements → Font</td></tr>
+<tr><td>Icons</td><td>Import</td><td>Small pictures</td><td>Game Day texts, under Icon</td></tr>
+</table>
+<p>Overlays, sponsors, fonts and icons are shared by all leagues, so deleting one removes it for all of them.</p>
+<h2 id="overlays">Your own overlays</h2>
+<p>An overlay is a frame or design that lies over your photo. ScorePost has a built-in one, and you can use your own or none.</p>
+<ul>
+<li>The file must be a <strong>PNG with transparent areas</strong>, at most 30&nbsp;MB.</li>
+<li>Its shape must match one of the formats below. The format is detected from the image size.</li>
+</ul>
+<table>
+<tr><th>Format</th><th>Size in pixels</th></tr>
+<tr><td>4:5</td><td>1080 × 1350</td></tr><tr><td>3:4</td><td>1080 × 1440</td></tr><tr><td>1:1</td><td>1080 × 1080</td></tr>
+<tr><td>1.91:1</td><td>1080 × 566</td></tr><tr><td>16:9</td><td>1200 × 675</td></tr><tr><td>9:16 (story)</td><td>1080 × 1920</td></tr>
+</table>
+<p>After you pick the file, set a name, the arrangement (<strong>Horizontal bottom</strong>, <strong>Horizontal top</strong>, <strong>Vertical left</strong> or <strong>Vertical right</strong>) and the <strong>Area for logos and scores</strong> with the four sliders. The area is suggested from your image; <strong>Reset area</strong> brings the suggestion back.</p>
+<p>Don't draw team names, scores or logos into the overlay. ScorePost adds them.</p>
+<p>An overlay imported in the Library is only added to the list. One imported with <strong>Import PNG…</strong> on the Style tab is also applied to the current post. <strong>Edit</strong> next to the chosen overlay changes its name, arrangement and area.</p>
+<h2 id="editor">The Post screen</h2>
+<p>At the top you choose the league, the mode and the kind of post. Below are the preview, the panel and the tabs. Drag the small handle above the panel up or down to change its height.</p>
+<ul>
+<li><strong>Quick</strong> shows the <strong>Photo</strong> and <strong>Match</strong> tabs. This is what you need during a game.</li>
+<li><strong>Design</strong> adds <strong>Style</strong> and <strong>Elements</strong>, plus <strong>Undo</strong>, <strong>Redo</strong> and <strong>Hold to compare</strong> (shows the plain photo while you press).</li>
+</ul>
+<p>Set up the design of each kind of post once, then only change photos and scores on match day.</p>
+<p><strong>ⓘ Tip</strong> buttons in the app explain the settings next to them.</p>
+<h2 id="photo">Photo</h2>
+<ul>
+<li><strong>Choose photo</strong> opens the Android photo picker.</li>
+<li>Drag the preview to move the photo and pinch to zoom. Cyan lines show when it is centered. Double tap or <strong>Reset zoom</strong> puts it back.</li>
+<li><strong>Brightness</strong> and <strong>Contrast</strong> help with dim gyms.</li>
+<li><strong>Noise reduction</strong> is for high-ISO photos. From ISO 6400 the app suggests it; <strong>Apply</strong> sets 30&nbsp;%. Too much makes photos soft.</li>
+</ul>
+<p>Brightness, contrast and noise reduction are saved for this kind of post, so check them when you change photos. Game Day keeps a separate photo for each home team.</p>
+<p>Black and white and color tints are under <a href="#style">Style → Photo look</a>.</p>
+<h3>Files: folders, star ratings and RAW</h3>
+<p><strong>Files</strong> browses a folder you choose, for example photos copied from your camera. It shows thumbnails, newest first. You can filter by star rating (<strong>All</strong>, <strong>Rated</strong>, up to <strong>5★</strong>) and change the thumbnail size. Stars are read from the photo or from an <code>.xmp</code> file next to it.</p>
+<p>Supported RAW files are NEF, NRW, DNG, CR2 and ARW. ScorePost uses the preview image stored inside the RAW file. If that preview is small, the app tells you, and a camera JPEG will look sharper. CR3 is not supported.</p>
+<h2 id="match">Match</h2>
+<h3>Halftime and Final</h3>
+<ul>
+<li>Choose <strong>Home</strong> and <strong>Away</strong>. <strong>⇄ Swap home and away</strong> swaps teams and scores.</li>
+<li>Type the score or use the large − and + buttons.</li>
+<li>Change the <strong>Title</strong> if you like. <strong>Reset</strong> brings back the usual one.</li>
+<li>At full time, tap <strong>Continue as Final</strong> on the Halftime post. The score is copied. The halftime photo is copied too if Final has no photo yet, so choose a new one if you want.</li>
+</ul>
+<h3>Game Day</h3>
+<ul>
+<li>Choose the teams, <strong>Date and time</strong> and the <strong>Address</strong>.</li>
+<li>Five text lines (<strong>Header</strong>, <strong>Subtitle</strong>, <strong>Extra line</strong>, <strong>Footer</strong>, <strong>Extra line 2</strong>) each have an on/off switch.</li>
+<li>Layout, address and text lines are saved for the home team.</li>
+</ul>
+<h3>Player of the match</h3>
+<ul>
+<li>Enter first name, last name and number.</li>
+<li>Choose up to six <strong>Statistics</strong> and give each a label and a value, for example PTS and 24.</li>
+</ul>
+<p>In Design mode, <strong>Show on the post</strong> switches parts such as logos, title, date or address on and off.</p>
+<h2 id="style">Style: the look of the whole post</h2>
+<table>
+<tr><th>Section</th><th>What it does</th></tr>
+<tr><td>Looks</td><td><strong>Save this look</strong> keeps colors, sizes, overlay and positions, but no texts, scores or photos. <strong>Copy style to…</strong> puts text colors, fonts, sizes, effects, overlay darkness and photo look on another kind of post. Game Day also offers the starting looks <strong>Plates</strong>, <strong>Clean</strong> and <strong>Two-tone</strong>, and <strong>Back to plain design</strong>.</td></tr>
+<tr><td>Overlay and format</td><td><strong>Built-in</strong>, <strong>No overlay</strong> or your own. Without your own overlay you can choose the format; your own overlay has a fixed one. <strong>Darkness</strong> sets the strength of the built-in overlay or the colored gradient.</td></tr>
+<tr><td>Arrangement</td><td>Where logos and scores sit. Your own overlay sets this itself. On Game Day choose <strong>Grouped</strong> or <strong>Free</strong> logos, <strong>Side by side</strong> or <strong>Stacked</strong>.</td></tr>
+<tr><td>Logos</td><td>Overall logo size, and the home and away logo on their own.</td></tr>
+<tr><td>Team names and separator</td><td>Game Day only: team names off, below or above the logos, and <strong>vs</strong>, <strong>at</strong>, <strong>@</strong> or your own word between the teams.</td></tr>
+<tr><td>Sponsors</td><td>Which sponsor logo is shown and how large. Halftime, Final and Player can show two.</td></tr>
+<tr><td>Photo look</td><td><strong>Black and white</strong>, <strong>Color tint</strong> and <strong>Colored overlay gradient</strong>.</td></tr>
+</table>
+<p>Saved looks stay on this device. They are not part of an export.</p>
+<h2 id="elements">Elements: change one thing</h2>
+<p>Tap a text, score, logo or sponsor in the preview, or pick its name in the bar above the panel. Its settings appear on the Elements tab. With nothing selected, you set what <strong>All texts</strong> share.</p>
+<ul>
+<li><strong>Texts:</strong> size, color, filled or outlined, border, border or line width and font. Titles and the Game Day subtitle can also be rotated in steps of 90°.</li>
+<li><strong>Scores:</strong> each one has its own size, font, color, filled or outlined, border, gradient, glow and colored box. <strong>Copy style to…</strong> makes the other score match.</li>
+<li><strong>Team names:</strong> home and away are styled on their own. A name shown for a missing logo has its own color, border and font: tap it in the preview.</li>
+<li><strong>Game Day texts:</strong> capitals, shadow, lines left and right, letter spacing, an icon before or after the text, and a box behind the text. A two-word title can have a second color for its last word.</li>
+<li><strong>Player:</strong> each part on its own, the <strong>Visibility</strong> of the big number, and a box behind the title.</li>
+</ul>
+<h3>Date and time formats</h3>
+<p>Select the date or time on a Game Day post. Choose a language (English, German, Dutch, French, Spanish or Italian) and a format. You can also enter your own pattern, such as <code>dd MMMM yyyy</code> or <code>HH:mm 'Uhr'</code>, or your own text, such as <code>TONIGHT</code>. An own text replaces the date or time completely.</p>
+<h2 id="move">Moving and aligning</h2>
+<p>On the <strong>Style</strong> and <strong>Elements</strong> tabs, dragging in the preview moves texts and logos. On <strong>Photo</strong> and <strong>Match</strong>, it moves the photo.</p>
+<ul>
+<li>Tap an item to select it. Tap again to reach the item underneath.</li>
+<li>Drag anywhere to move it, or use the arrow buttons for small steps.</li>
+<li>Double tap puts the selected item back. With nothing selected, it resets all items.</li>
+<li>Items snap to the middle and to each other. Under <strong>Position</strong> you can switch on <strong>Snap to grid</strong> (2.5, 5 or 10&nbsp;%) or <strong>Reset positions</strong>.</li>
+</ul>
+<h3>Several items and groups</h3>
+<p>Switch on <strong>Several</strong>, then tap the items. You can move them together, <strong>Align</strong> them, <strong>Distribute</strong> them (three or more) or <strong>Group</strong> them. Groups stay on this device.</p>
+<h2 id="sliders">Sliders and colors</h2>
+<ul>
+<li>Tap the number next to a slider to type a percentage.</li>
+<li>Tap <strong>↺</strong> or double tap the slider's name to reset it.</li>
+<li>Color settings offer preset colors and a field for a <code>#RRGGBB</code> value.</li>
+</ul>
+<h2 id="save">Save and share</h2>
+<ul>
+<li><strong>Save</strong> stores the image in <code>Pictures/ScorePost</code>. It is available once a photo is chosen.</li>
+<li>The <strong>⚙</strong> button offers PNG or JPEG export.</li>
+<li><strong>Instagram safe zone</strong> (also under ⚙) shows what Instagram may cut off or cover. It is not part of the saved image.</li>
+</ul>
+<h2 id="transfer">Backup and other devices</h2>
+<p>In the Library, <strong>Export</strong> writes a <code>.scorepost</code> file with your leagues, teams, overlays, sponsors, fonts and layouts. <strong>Import</strong> reads one, also from ScorePost on iPhone or iPad. You can also open a <code>.scorepost</code> file from a file manager.</p>
+<p>When importing, choose <strong>Only add new</strong> to keep what you have, or <strong>Overwrite</strong> to replace matching entries with those from the file.</p>
+<div class="tip"><p><strong>Keep a backup.</strong> Export after setting up and keep the file somewhere else. Uninstalling the app deletes its data. Photos, saved looks and groups are not part of the file.</p></div>
+<h2 id="help">If something does not work</h2>
+<table>
+<tr><th>Problem</th><th>What to do</th></tr>
+<tr><td><strong>Save</strong> is grey</td><td>Choose a photo first.</td></tr>
+<tr><td>Style and Elements are missing</td><td>Switch from Quick to Design.</td></tr>
+<tr><td>Dragging moves a logo instead of the photo</td><td>Open the Photo or Match tab.</td></tr>
+<tr><td>I cannot change the format</td><td>Your own overlay fixes the format. Choose Built-in or No overlay.</td></tr>
+<tr><td>Overlay import fails</td><td>Check that it is a PNG with transparency, at most 30&nbsp;MB, in one of the <a href="#overlays">supported shapes</a>.</td></tr>
+<tr><td>A RAW photo looks soft</td><td>Its built-in preview is small. Use a camera JPEG.</td></tr>
+<tr><td>I want to see the introduction again</td><td>Library → About → Show the quick tour.</td></tr>
+</table>
+<p>Questions or problems? Use the email address shown on the ScorePost listing on Google Play.</p>
+<p>Team logos, sponsor logos and overlays belong to their owners. Add only what you are allowed to use.</p>
+<footer>ScorePost · Gerrit Grunwald</footer>
+</body>
+</html>

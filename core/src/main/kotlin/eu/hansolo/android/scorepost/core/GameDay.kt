@@ -215,7 +215,8 @@ internal object GameDayComposer {
         SlotKind.TIME                           -> "time"
         SlotKind.ADDRESS                        -> "address"
         SlotKind.VERSUS                         -> "versus"
-        SlotKind.HOME_NAME, SlotKind.AWAY_NAME -> "names"
+        SlotKind.HOME_NAME                      -> "homeName"
+        SlotKind.AWAY_NAME                      -> "awayName"
         SlotKind.TEXT1                          -> "text1"
         SlotKind.TEXT2                          -> "text2"
         SlotKind.TEXT3                          -> "text3"
@@ -355,20 +356,20 @@ internal object GameDayComposer {
             slot.copy(box = turnedFrame(slot, turns, shown(slot.kind, style), fontOf(slot.kind), style.tracking, format, measurer))
         }
 
-        // Both team names share the size at which the longer one fits
-        val names2: ItemStyle = setup.style("names")
-        var nameSize = Double.MAX_VALUE
+        // The width at which both team names fit; each name has its own style and wanted size
+        var fitting = Double.MAX_VALUE
         for (slot in slots.filter { it.kind == SlotKind.HOME_NAME || it.kind == SlotKind.AWAY_NAME }) {
-            val string: String = shown(slot.kind, names2)
+            val style: ItemStyle = setup.style(itemKey(slot.kind)!!)
+            val string: String = shown(slot.kind, style)
             if (string.isEmpty()) continue
-            var wide: Double = measurer.width(string, fontOf(slot.kind), 100.0) + names2.tracking * 100 * string.length +
-                100 * OUTLINE * 2 * if (text.bool("outline") != false || names2.border == true ||
-                    (names2.outlined ?: (text.bool("textOutlined") == true)))
-                    names2.borderWidth ?: text.double("borderWidth") ?: 1.0 else 1.0
-            if (names2.plateHex != null) wide += 100.0
-            if (names2.icon.isNotEmpty()) wide += 125.0
-            val room: Double = if (names2.rules) slot.box.width * 0.7 else slot.box.width
-            nameSize = min(nameSize, min(slot.box.height * slot.fontScale, room / wide * 100 * 0.97))
+            var wide: Double = measurer.width(string, fontOf(slot.kind), 100.0) + style.tracking * 100 * string.length +
+                100 * OUTLINE * 2 * if (text.bool("outline") != false || style.border == true ||
+                    (style.outlined ?: (text.bool("textOutlined") == true)))
+                    style.borderWidth ?: text.double("borderWidth") ?: 1.0 else 1.0
+            if (style.plateHex != null) wide += 100.0
+            if (style.icon.isNotEmpty()) wide += 125.0
+            val room: Double = if (style.rules) slot.box.width * 0.7 else slot.box.width
+            fitting = min(fitting, room / wide * 100 * 0.97)
         }
 
         val fill: String = text.string("fillHex") ?: "#FFFFFF"
@@ -385,15 +386,15 @@ internal object GameDayComposer {
         }
         if (custom != null) library.fileName(custom.file)?.let { items.add(DrawItem.Overlay(it)) }
 
-        val standIns: Map<SlotKind, FittedName> = TeamName.standIns(slots, home, away, library, font, measurer)
+        val standIns: Map<SlotKind, FittedName> = TeamName.standIns(slots, home, away, library, font, measurer) {
+            text.child("parts").child(TeamName.standInKey(it)).string("fontName") ?: font
+        }
 
         fun logoOrName(slot: Slot, team: TeamEntry?) {
             library.fileName(team?.logo)?.let { items.add(DrawItem.Picture(slot.box, it)) }
             standIns[slot.kind]?.let { name: FittedName ->
-                name.rows.forEachIndexed { index: Int, row: String ->
-                    items.add(DrawItem.Label(name.boxes[index], row, font, name.size, fill, stroke,
-                                             name.size * TeamName.STROKE, false))
-                }
+                items.addAll(TeamName.standInLabels(name, text.child("parts").child(TeamName.standInKey(slot.kind)),
+                                                    font, fill, stroke, sharedStroke))
             }
         }
 
@@ -407,7 +408,7 @@ internal object GameDayComposer {
                     val string: String = shown(slot.kind, style)
                     if (string.isBlank()) continue
                     val isName: Boolean = slot.kind == SlotKind.HOME_NAME || slot.kind == SlotKind.AWAY_NAME
-                    val size: Double = if (isName && nameSize < Double.MAX_VALUE) nameSize else slot.box.height * slot.fontScale
+                    val size: Double = if (isName) min(slot.box.height * slot.fontScale, fitting) else slot.box.height * slot.fontScale
                     val own: String = fontOf(slot.kind)
                     val edge: String? = borderColor(if (slot.outlined) stroke else null, style.border, style.strokeHex, sharedStroke)
                     val hollow: Boolean = style.outlined ?: (text.bool("textOutlined") == true)

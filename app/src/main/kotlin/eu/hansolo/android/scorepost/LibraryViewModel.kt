@@ -304,10 +304,36 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Stores a new overlay without using it for a post: it was imported in the library. */
+    fun addOverlayToLibrary(draft: OverlayDraft) {
+        overlayDraft = null
+        val data: ByteArray = draft.data ?: return
+        mutate { current ->
+            history.clear()
+            val fileName = "${UUID.randomUUID()}.png"
+            val next: Library = current.addOverlay(draft.id, draft.name, draft.format, draft.orientation, draft.box, fileName)
+            store.save(next, mapOf(fileName to data))
+            next
+        }
+    }
+
     fun addSponsor(uri: Uri, name: String) = mutate { current ->
         val data: ByteArray = LogoProcessor.trimmedPng(getApplication<Application>().contentResolver, uri)
         val fileName = "${UUID.randomUUID()}.png"
         val next: Library = current.addSponsor(UUID.randomUUID().toString(), name, fileName)
+        store.save(next, mapOf(fileName to data))
+        next
+    }
+
+    /** Stores an own icon imported in the library. */
+    fun addIconToLibrary(uri: Uri) = mutate { current ->
+        val resolver: ContentResolver = getApplication<Application>().contentResolver
+        val data: ByteArray = LogoProcessor.trimmedPng(resolver, uri)
+        val display: String = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "Icon"
+        val fileName = "${UUID.randomUUID()}.png"
+        val next: Library = current.addIcon(UUID.randomUUID().toString().uppercase(), display.substringBeforeLast('.'), fileName)
         store.save(next, mapOf(fileName to data))
         next
     }

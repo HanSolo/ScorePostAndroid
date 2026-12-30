@@ -235,14 +235,20 @@ object PostComposer {
         // Text sizes
         val textScale: Double = text.double("textScale") ?: 1.0
         val scoreScale: Double = text.double("scoreScale") ?: 1.0
-        val hasScoreBox: Boolean = player == null && text.bool("scoreBox") == true
+        // Each score has its own settings in "parts"; what is not set there comes from the shared settings
+        fun side(home: Boolean): Node = text.child("parts").child(if (home) "homeScore" else "awayScore")
+        fun boxed(home: Boolean): Boolean = player == null && (side(home).bool("box") ?: (text.bool("scoreBox") == true))
+        val hasScoreBox: Boolean = boxed(true) || boxed(false)
 
         /* The player post has its own font, size and outline for each part */
         fun part(slot: SlotKind): Node = text.child("parts").child(partKey(slot))
         slots = slots.map { slot ->
             when (slot.kind) {
-                SlotKind.HOME_SCORE, SlotKind.AWAY_SCORE ->
-                    slot.copy(fontScale = slot.fontScale * scoreScale * if (hasScoreBox) BOX_FONT else 1.0)
+                SlotKind.HOME_SCORE, SlotKind.AWAY_SCORE -> {
+                    val home: Boolean = slot.kind == SlotKind.HOME_SCORE
+                    slot.copy(fontScale = slot.fontScale * (side(home).double("scale") ?: scoreScale) *
+                                          if (boxed(home)) BOX_FONT else 1.0)
+                }
                 SlotKind.VERSUS -> slot.copy(fontScale = slot.fontScale * (text.double("vsScale") ?: 1.0))
                 SlotKind.TITLE -> {
                     // The title grows from the edge next to the scores and may get wider than the margins
@@ -283,24 +289,29 @@ object PostComposer {
         val textFont: String = text.string("fontName") ?: ""
         val scoreFont: String = text.string("scoreFontName") ?: textFont
 
-        // Both scores share one size: the one at which the wider score fits
         val scoreSlots: List<Slot> = slots.filter { it.kind == SlotKind.HOME_SCORE || it.kind == SlotKind.AWAY_SCORE }
         val scores: List<String> = listOf(request.homeScore.toString(), request.awayScore.toString())
         // Width of borders and of outlined letters: an own multiple of a part, else the shared one
         val sharedBorder: Double = text.double("borderWidth") ?: 1.0
-        var scoreSize: Double = Double.MAX_VALUE
+        fun scoreFontOf(home: Boolean): String = side(home).string("fontName") ?: scoreFont
+        fun scoreHollow(home: Boolean): Boolean =
+            !boxed(home) && text.bool(if (home) "homeScoreOutlined" else "awayScoreOutlined") == true
+        fun scoreEdge(home: Boolean): String? = if (boxed(home)) null else
+            borderColor(stroke, side(home).bool("border"), side(home).string("strokeHex"), sharedStroke)
+        fun scoreBorder(home: Boolean): Double = side(home).double("borderWidth") ?: sharedBorder
+        // The width at which both numbers fit on both sides; each side then has its own wanted size
+        var fitting: Double = Double.MAX_VALUE
         for (slot in scoreSlots) {
-            val homeSide: Boolean = slot.kind == SlotKind.HOME_SCORE
-            val drawn: Boolean = !hasScoreBox && (text.bool("outline") != false ||
-                text.bool(if (homeSide) "homeScoreOutlined" else "awayScoreOutlined") == true)
+            val home: Boolean = slot.kind == SlotKind.HOME_SCORE
+            val drawn: Boolean = scoreEdge(home) != null || scoreHollow(home)
             for (score in scores) {
-                val perPoint: Double = measurer.width(score, scoreFont, 100.0) / 100 + 2 * OUTLINE * if (drawn) sharedBorder else 1.0
-                val width: Double = slot.box.width * if (hasScoreBox) BOX_WIDTH else 1.0
-                val wanted: Double = slot.box.height * slot.fontScale
-                scoreSize = min(scoreSize, min(wanted, width / perPoint * 0.97))
+                val perPoint: Double = measurer.width(score, scoreFontOf(home), 100.0) / 100 +
+                    2 * OUTLINE * if (drawn) scoreBorder(home) else 1.0
+                val width: Double = slot.box.width * if (boxed(home)) BOX_WIDTH else 1.0
+                fitting = min(fitting, width / perPoint * 0.97)
             }
         }
-        val widestScore: Double = scores.maxOf { measurer.width(it, scoreFont, scoreSize) }
+        val scoreSizes: Map<SlotKind, Double> = scoreSlots.associate { it.kind to min(it.box.height * it.fontScale, fitting) }
 
         fun shrunk(value: String, font: String, size: Double, width: Double): Double {
             val measured: Double = measurer.width(value, font, size)
@@ -358,15 +369,13 @@ object PostComposer {
 
         val names: Map<SlotKind, FittedName> = TeamName.standIns(
             slots, league.teams.find { it.id == league.homeTeam }, league.teams.find { it.id == league.awayTeam },
-            library, textFont, measurer)
+            library, textFont, measurer) { text.child("parts").child(TeamName.standInKey(it)).string("fontName") ?: textFont }
 
         fun logoOrName(slot: Slot, team: String?) {
             teamLogo(team)?.let { items.add(DrawItem.Picture(slot.box, it)) }
             names[slot.kind]?.let { name: FittedName ->
-                name.rows.forEachIndexed { index: Int, row: String ->
-                    items.add(DrawItem.Label(name.boxes[index], row, textFont, name.size, fill, stroke,
-                                             name.size * TeamName.STROKE, false))
-                }
+                items.addAll(TeamName.standInLabels(name, text.child("parts").child(TeamName.standInKey(slot.kind)),
+                                                    textFont, fill, stroke, sharedStroke))
             }
         }
 
@@ -402,28 +411,34 @@ object PostComposer {
                 SlotKind.SEPARATOR -> items.add(DrawItem.Fill(slot.box, fill))
                 SlotKind.HOME_SCORE, SlotKind.AWAY_SCORE -> {
                     val home: Boolean = slot.kind == SlotKind.HOME_SCORE
+                    val own: Node = side(home)
+                    val size: Double = scoreSizes.getValue(slot.kind)
+                    val font: String = scoreFontOf(home)
+                    val value: String = scores[if (home) 0 else 1]
                     val color: String = text.string(if (home) "homeScoreFillHex" else "awayScoreFillHex")
                         ?: text.string("scoreFillHex") ?: fill
-                    val hollow: Boolean = !hasScoreBox && text.bool(if (home) "homeScoreOutlined" else "awayScoreOutlined") == true
-                    if (hasScoreBox) {
+                    val hollow: Boolean = scoreHollow(home)
+                    if (boxed(home)) {
                         val boxColor: String = text.string(if (home) "homeScoreBoxHex" else "awayScoreBoxHex")
                             ?: text.string("scoreBoxHex") ?: "#FFE600"
-                        val width: Double = min(widestScore + scoreSize * BOX_PADDING, slot.box.width)
-                        val height: Double = min(scoreSize * BOX_HEIGHT, slot.box.height)
+                        // Boxes are as wide as the wider number, so two equal styles give two equal boxes
+                        val widest: Double = scores.maxOf { measurer.width(it, font, size) }
+                        val width: Double = min(widest + size * BOX_PADDING, slot.box.width)
+                        val height: Double = min(size * BOX_HEIGHT, slot.box.height)
                         items.add(DrawItem.Fill(Box(slot.box.midX - width / 2, slot.box.midY - height / 2, width, height), boxColor))
                     }
-                    val outlineColor: String? = if (hasScoreBox) null else stroke
+                    val outlineColor: String? = scoreEdge(home)
                     val glow: DrawItem.Glow? = text.string(if (home) "homeScoreGlowHex" else "awayScoreGlowHex")?.let { hex ->
-                        DrawItem.Glow(hex, scoreSize * 0.07 * (text.double("scoreGlowSize") ?: 1.0),
-                                      (text.double("scoreGlowSpread") ?: 1.0).coerceIn(0.2, 2.0),
-                                      (text.double("scoreGlowOpacity") ?: 0.6).coerceIn(0.05, 1.0))
+                        DrawItem.Glow(hex, size * 0.07 * (own.double("glowSize") ?: text.double("scoreGlowSize") ?: 1.0),
+                                      (own.double("glowSpread") ?: text.double("scoreGlowSpread") ?: 1.0).coerceIn(0.2, 2.0),
+                                      (own.double("glowOpacity") ?: text.double("scoreGlowOpacity") ?: 0.6).coerceIn(0.05, 1.0))
                     }
                     val graded: Boolean = text.bool(if (home) "homeScoreGradient" else "awayScoreGradient") == true
-                    val shade: DrawItem.Shade? =
-                        if (graded && !hollow) DrawItem.Shade.of(color, text.double("scoreGradientAmount") ?: 0.4) else null
-                    items.add(DrawItem.Label(slot.box, scores[if (home) 0 else 1], scoreFont, scoreSize, color,
-                                             outlineColor,
-                                             scoreSize * OUTLINE * if (outlineColor != null || hollow) sharedBorder else 1.0,
+                    val shade: DrawItem.Shade? = if (graded && !hollow)
+                        DrawItem.Shade.of(color, own.double("gradientAmount") ?: text.double("scoreGradientAmount") ?: 0.4)
+                        else null
+                    items.add(DrawItem.Label(slot.box, value, font, size, color, outlineColor,
+                                             size * OUTLINE * if (outlineColor != null || hollow) scoreBorder(home) else 1.0,
                                              hollow, glow = glow, shade = shade))
                 }
                 SlotKind.TITLE, SlotKind.VERSUS -> {
