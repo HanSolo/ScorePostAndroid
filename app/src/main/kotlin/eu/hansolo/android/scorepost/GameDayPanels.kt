@@ -1,8 +1,5 @@
 package eu.hansolo.android.scorepost
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -182,9 +179,6 @@ fun NamesAndSeparator(model: LibraryViewModel, league: LeagueEntry) {
     }
 }
 
-private const val NONE: String = "none"
-private const val IMPORT: String = "import"
-
 /** What comes on top of the shared controls of a Game Day text. */
 @Composable
 fun ItemEffects(model: LibraryViewModel, library: Library, league: LeagueEntry, item: String) {
@@ -199,22 +193,16 @@ fun ItemEffects(model: LibraryViewModel, library: Library, league: LeagueEntry, 
     Toggle("Lines left and right", style.rules) { flag("rules", it) }
     SizeSetting("Spacing", style.tracking, 0f..0.3f, 0.0) { number("tracking", it) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) model.importIcon(uri, league.id, item)
-    }
-    val own: List<Pair<String, String>> = library.manifest.icons.orEmpty().map { "icon:${it.id}" to it.name }
-    val icons: List<Pair<String, String>> =
-        listOf(NONE to "No icon") + IconArt.choices + own + (IMPORT to "Import picture…")
-    val current: String = icons.find { it.first.equals(style.icon, ignoreCase = true) }?.second
+    var picking: Boolean by remember(item) { mutableStateOf(false) }
+    val current: String = IconArt.choices.find { it.first == style.icon }?.second
+        ?: library.manifest.icons.orEmpty().find { "icon:${it.id}".equals(style.icon, ignoreCase = true) }?.name
         ?: style.icon.ifEmpty { "No icon" }
-    Setting("Icon") {
-        Choice(current, icons) { id: String ->
-            when (id) {
-                NONE   -> string("icon", null)
-                IMPORT -> picker.launch(arrayOf("image/*"))
-                else   -> string("icon", id)
-            }
-        }
+    Setting("Icon") { OutlinedButton(onClick = { picking = true }) { Text(current, maxLines = 1) } }
+    if (picking) {
+        IconPicker(model, library, style.icon, style.iconOriginal,
+                   onPick        = { id: String -> string("icon", id.ifEmpty { null }) },
+                   onKeepsColors = { on: Boolean -> flag("iconOriginal", on) },
+                   onClose       = { picking = false })
     }
     if (style.icon.isNotEmpty()) {
         Toggle("Icon after the text", style.iconAfter) { flag("iconAfter", it) }

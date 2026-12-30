@@ -53,12 +53,9 @@ data class OverlayDraft(
             val format: CanvasFormat = requireNotNull(OverlayBox.format(bounds.outWidth, bounds.outHeight)) {
                 "Size ${bounds.outWidth}×${bounds.outHeight} does not match a supported format (4:5, 3:4, 1:1, 1.91:1, 16:9 or 9:16)."
             }
+            val opaque: BooleanArray = opaqueGrid(preview)
             val width: Int = OverlayBox.GRID_WIDTH
-            val height: Int = max(1, (width.toDouble() * bounds.outHeight / bounds.outWidth).roundToInt())
-            val small: Bitmap = Bitmap.createScaledBitmap(preview, width, height, true)
-            val pixels = IntArray(width * height)
-            small.getPixels(pixels, 0, width, 0, 0, width, height)
-            val opaque = BooleanArray(pixels.size) { (pixels[it] ushr 24) >= 128 }
+            val height: Int = opaque.size / width
             require(OverlayBox.hasTransparency(opaque)) {
                 "The image has no transparent area, so it would cover the whole photo. Export it as PNG with transparency."
             }
@@ -68,6 +65,16 @@ data class OverlayDraft(
             }?.substringBeforeLast('.') ?: "Overlay"
             return OverlayDraft(UUID.randomUUID().toString().uppercase(), data, preview, name, format, analysis.orientation,
                                 analysis.box, opaque)
+        }
+
+        /** The opaque points of a coarse copy of an overlay, which the area detection works on. */
+        fun opaqueGrid(image: Bitmap): BooleanArray {
+            val width: Int = OverlayBox.GRID_WIDTH
+            val height: Int = max(1, (width.toDouble() * image.height / image.width).roundToInt())
+            val small: Bitmap = Bitmap.createScaledBitmap(image, width, height, true)
+            val pixels = IntArray(width * height)
+            small.getPixels(pixels, 0, width, 0, 0, width, height)
+            return BooleanArray(pixels.size) { (pixels[it] ushr 24) >= 128 }
         }
 
         fun preview(file: File): Bitmap? {

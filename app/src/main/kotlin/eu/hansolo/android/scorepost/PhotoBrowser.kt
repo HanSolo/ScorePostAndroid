@@ -1,5 +1,10 @@
 package eu.hansolo.android.scorepost
 
+import android.provider.OpenableColumns
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import eu.hansolo.android.scorepost.core.ImportNames
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -73,6 +78,18 @@ fun PhotoBrowser(onPick: (Uri, String) -> Unit, onClose: () -> Unit) {
     var minimum: Int by remember { mutableStateOf(preferences.getInt("stars", 0)) }
     var thumbSize: Float by remember { mutableFloatStateOf(preferences.getFloat("thumbSize", 120f)) }
 
+    var hideCopies: Boolean by remember { mutableStateOf(preferences.getBoolean("hideJpegCopies", true)) }
+    var reloads: Int by remember { mutableStateOf(0) }
+    var menu: Boolean by remember { mutableStateOf(false) }
+    val single = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val name: String = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: ""
+            onPick(uri, name)
+        }
+    }
+
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
             runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -84,13 +101,13 @@ fun PhotoBrowser(onPick: (Uri, String) -> Unit, onClose: () -> Unit) {
 
     val folderId: String? = tree?.let { path.lastOrNull()?.first ?: DocumentsContract.getTreeDocumentId(it) }
     // null while loading
-    val listing: Result<List<Entry>>? by produceState<Result<List<Entry>>?>(null, tree, folderId) {
+    val listing: Result<List<Entry>>? by produceState<Result<List<Entry>>?>(null, tree, folderId, reloads) {
         value = null
         val chosen: Uri = tree ?: return@produceState
         value = withContext(Dispatchers.IO) { runCatching { PhotoFiles.list(resolver, chosen, folderId!!) } }
     }
     val entries: List<Entry> = listing?.getOrNull() ?: emptyList()
-    val ratings = remember(tree, folderId) { mutableStateMapOf<String, Int>() }
+    val ratings = remember(tree, folderId, reloads) { mutableStateMapOf<String, Int>() }
     LaunchedEffect(entries) {
         entries.filter { !it.folder }.forEach { entry: Entry ->
             ratings[entry.id] = withContext(decoding) { PhotoFiles.rating(resolver, entry) }
@@ -98,7 +115,9 @@ fun PhotoBrowser(onPick: (Uri, String) -> Unit, onClose: () -> Unit) {
     }
 
     val photos: List<Entry> = entries.filter { !it.folder }
-    val shown: List<Entry> = entries.filter { it.folder || minimum == 0 || (ratings[it.id] ?: 0) >= minimum }
+    val visible: List<Entry> = if (!hideCopies) entries else entries.filter { it.folder } +
+        ImportNames.withoutRawCopies(photos, { it.name }) { PhotoFiles.isRaw(it.name) }
+    val shown: List<Entry> = visible.filter { it.folder || minimum == 0 || (ratings[it.id] ?: 0) >= minimum }
 
     Dialog(onDismissRequest = { if (path.isEmpty()) onClose() else path = path.dropLast(1) },
            properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -108,7 +127,32 @@ fun PhotoBrowser(onPick: (Uri, String) -> Unit, onClose: () -> Unit) {
                     TextButton(onClick = onClose) { Text("Close") }
                     if (path.isNotEmpty()) TextButton(onClick = { path = path.dropLast(1) }) { Text("Up") }
                     Text(path.lastOrNull()?.second ?: "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    OutlinedButton(onClick = { chooser.launch(tree) }) { Text("Choose folder") }
+                    Box {
+                        OutlinedButton(onClick = { menu = true }) { Text("Options") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            @Composable
+                            fun Item(label: String, action: () -> Unit) {
+                                DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; action() })
+                            }
+                            Item("Choose folder…") { chooser.launch(tree) }
+                            Item("Choose single file…") { single.launch(arrayOf("image/*", "application/octet-stream")) }
+                            Item(if (hideCopies) "✓ Hide JPEG copies of RAW files" else "Hide JPEG copies of RAW files") {
+                                hideCopies = !hideCopies
+                                preferences.edit().putBoolean("hideJpegCopies", hideCopies).apply()
+                            }
+                            if (tree != null) {
+                                Item("Reload") { reloads++ }
+                                Item("Forget folder") {
+                                    tree?.let {
+                                        runCatching { resolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    }
+                                    preferences.edit().remove("tree").apply()
+                                    path = emptyList()
+                                    tree = null
+                                }
+                            }
+                        }
+                    }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (0..5).forEach { stars: Int ->
@@ -130,6 +174,17 @@ fun PhotoBrowser(onPick: (Uri, String) -> Unit, onClose: () -> Unit) {
                     else                                 -> null
                 }
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (tree == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { chooser.launch(null) }) { Text("Choose folder…") }
+                        TextButton(onClick = { single.launch(arrayOf("image/*", "application/octet-stream")) }) {
+                            Text("Choose single file…")
+                        }
+                    }
+                } else if (photos.isNotEmpty() && ratings.size >= photos.size && ratings.values.none { it > 0 }) {
+                    Text("No star ratings found in this folder. Not every camera stores its rating inside the file.",
+                         style = MaterialTheme.typography.bodySmall)
+                }
                 LazyVerticalGrid(GridCells.Adaptive(thumbSize.dp), Modifier.weight(1f),
                                  horizontalArrangement = Arrangement.spacedBy(4.dp),
                                  verticalArrangement = Arrangement.spacedBy(4.dp)) {

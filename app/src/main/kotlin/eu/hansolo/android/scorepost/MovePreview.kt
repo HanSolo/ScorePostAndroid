@@ -1,5 +1,19 @@
 package eu.hansolo.android.scorepost
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -17,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,8 +94,11 @@ fun MovePreview(scene: Scene, inputs: Inputs, target: Target, model: LibraryView
     val names: List<String> = scene.post.movables.map { it.name }
     val chosen: Set<String> = editor.selection(league.id, target.kind, names)
 
+    var shownSize: IntSize by remember { mutableStateOf(IntSize.Zero) }
+    Box {
     Canvas(
         Modifier.aspectRatio(format.width.toFloat() / format.height)
+            .onSizeChanged { shownSize = it }
             .pointerInput(scene, target) {
                 detectTapGestures(
                     onTap       = tap@{ position: Point ->
@@ -215,6 +234,26 @@ fun MovePreview(scene: Scene, inputs: Inputs, target: Target, model: LibraryView
                 drawLine(color(line, edges), Point(0f, y), Point(size.width, y), 2.dp.toPx())
             }
         }
+    }
+    // The name of the selection, with a tap to let go of it; above the box if there is room
+    val picked: List<Movable> = shown.post.movables.filter { it.name in chosen }
+    if (picked.isNotEmpty() && shownSize.width > 0) {
+        val scale: Float = shownSize.width.toFloat() / format.width
+        val left: Float = picked.minOf { it.box.x }.toFloat() * scale
+        val top: Float = picked.minOf { it.box.y }.toFloat() * scale
+        val bottom: Float = picked.maxOf { it.box.y + it.box.height }.toFloat() * scale
+        val room: Float = with(LocalDensity.current) { 26.dp.toPx() }
+        val y: Float = if (top >= room) top - room else min(bottom + 2f, shownSize.height - room)
+        val title: String = if (picked.size > 1) "${picked.size} selected" else movableLabel(picked.first().name)
+        Text("$title  ✕",
+             modifier = Modifier
+                 .offset { IntOffset(max(0f, left).roundToInt(), max(0f, y).roundToInt()) }
+                 .background(FRAME, RoundedCornerShape(50))
+                 .clickable(onClickLabel = "Deselect") { editor.selected = null }
+                 .padding(horizontal = 8.dp, vertical = 4.dp),
+             color    = Color.Black,
+             style    = MaterialTheme.typography.labelMedium)
+    }
     }
 }
 

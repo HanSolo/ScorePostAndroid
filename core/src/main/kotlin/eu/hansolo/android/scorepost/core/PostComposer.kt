@@ -142,6 +142,18 @@ object PostComposer {
     private const val BOX_PADDING  = 0.50
     private const val BOX_HEIGHT   = 1.35
 
+    /** Where logos (false) and scores (true) land inside the content [box] of an overlay, as fractions. */
+    fun contentOutlines(format: CanvasFormat, orientation: Orientation, box: List<Double>): List<Pair<Boolean, List<Double>>> {
+        val area = Box(box[0] * format.width, box[1] * format.height, box[2] * format.width, box[3] * format.height)
+        val options = LayoutOptions(separator = false, logos = LogoSize.MEDIUM, showTitle = false, logosAbove = false)
+        val wanted: List<SlotKind> = listOf(SlotKind.HOME_LOGO, SlotKind.AWAY_LOGO, SlotKind.HOME_SCORE, SlotKind.AWAY_SCORE)
+        return ScoreLayout.slots(format, orientation, area, options).filter { it.kind in wanted }.map { slot ->
+            val score: Boolean = slot.kind == SlotKind.HOME_SCORE || slot.kind == SlotKind.AWAY_SCORE
+            score to listOf(slot.box.x / format.width, slot.box.y / format.height,
+                            slot.box.width / format.width, slot.box.height / format.height)
+        }
+    }
+
     /** Where logos and scores sit without an imported overlay: x, y, width, height as fractions. */
     fun defaultContentBox(format: CanvasFormat, orientation: Orientation): List<Double> {
         val box: Box = ScoreLayout.defaultBox(format, orientation, false)

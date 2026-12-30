@@ -2,9 +2,6 @@ package eu.hansolo.android.scorepost
 
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,9 +44,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SponsorsDialog(model: LibraryViewModel, library: Library, onClose: () -> Unit) {
     var editing: SponsorEntry? by remember { mutableStateOf<SponsorEntry?>(null) }
-    var picked: Uri? by remember { mutableStateOf<Uri?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        picked = uri
+    val importer: Importer = rememberImporter(arrayOf("image/*")) { uris: List<Uri>, fromPhotos: Boolean ->
+        model.importSponsors(uris, fromPhotos)
     }
 
     AlertDialog(
@@ -74,17 +70,10 @@ fun SponsorsDialog(model: LibraryViewModel, library: Library, onClose: () -> Uni
                 }
             }
         },
-        confirmButton    = {
-            TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                Text("Add logo…")
-            }
-        },
+        confirmButton    = { ImportMenu("Add logo…", importer) },
         dismissButton    = { TextButton(onClick = onClose) { Text("Close") } }
     )
 
-    picked?.let { uri: Uri ->
-        SponsorName("New sponsor", "", { model.addSponsor(uri, it); picked = null }, { picked = null }, null)
-    }
     editing?.let { sponsor: SponsorEntry ->
         SponsorName("Edit sponsor", sponsor.name,
                     { name -> model.edit { it.renameSponsor(sponsor.id, name) }; editing = null },

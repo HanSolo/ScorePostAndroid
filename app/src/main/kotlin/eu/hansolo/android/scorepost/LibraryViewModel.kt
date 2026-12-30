@@ -17,6 +17,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.hansolo.android.scorepost.core.CanvasFormat
 import eu.hansolo.android.scorepost.core.FontName
+import eu.hansolo.android.scorepost.core.ImportNames
 import eu.hansolo.android.scorepost.core.addFont
 import eu.hansolo.android.scorepost.core.SavedLook
 import eu.hansolo.android.scorepost.core.StyleHistory
@@ -42,8 +43,6 @@ import eu.hansolo.android.scorepost.core.ScorePostPackage
 import java.io.File
 import java.util.UUID
 import eu.hansolo.android.scorepost.core.addIcon
-import eu.hansolo.android.scorepost.core.setItemValue
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -168,11 +167,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Writes the whole library to the file the user chose. */
+    /** What goes into the next exported package. */
+    var exportChoice: ExportChoice? = null
+
+    /** Writes the chosen part of the library to the file the user chose. */
     fun exportPackage(uri: Uri) {
         viewModelScope.launch {
             lock.withLock {
-                val current: Library = library ?: return@withLock
+                val whole: Library = library ?: return@withLock
+                val current: Library = exportChoice?.let { whole.only(it.leagues, it.overlays, it.sponsors, it.fonts) } ?: whole
                 val resolver: ContentResolver = getApplication<Application>().contentResolver
                 message = try {
                     withContext(Dispatchers.IO) {
@@ -276,11 +279,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun editOverlay(entry: OverlayEntry) {
         val name: String = library?.fileName(entry.file) ?: return
         viewModelScope.launch {
-            val preview: Bitmap? = withContext(Dispatchers.IO) { OverlayDraft.preview(store.file(name)) }
+            val stored: Pair<Bitmap, BooleanArray>? = withContext(Dispatchers.IO) {
+                OverlayDraft.preview(store.file(name))?.let { it to OverlayDraft.opaqueGrid(it) }
+            }
+            val preview: Bitmap? = stored?.first
             val format: CanvasFormat = CanvasFormat.of(entry.format) ?: CanvasFormat.PORTRAIT_4X5
             val orientation: Orientation = Orientation.of(entry.orientation) ?: Orientation.HORIZONTAL
             if (preview == null) message = "The overlay image cannot be read."
-            else overlayDraft = OverlayDraft(entry.id, null, preview, entry.name, format, orientation, entry.box)
+            else overlayDraft = OverlayDraft(entry.id, null, preview, entry.name, format, orientation, entry.box, stored.second)
         }
     }
 
@@ -304,57 +310,129 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Stores a new overlay without using it for a post: it was imported in the library. */
+    /** Stores an overlay that was imported or edited in the library, without using it for a post. */
     fun addOverlayToLibrary(draft: OverlayDraft) {
         overlayDraft = null
-        val data: ByteArray = draft.data ?: return
+        val data: ByteArray? = draft.data
         mutate { current ->
             history.clear()
+            if (data == null) {
+                current.updateOverlay(draft.id, draft.name, draft.format, draft.orientation, draft.box).also { store.save(it) }
+            } else {
+                val fileName = "${UUID.randomUUID()}.png"
+                val next: Library = current.addOverlay(draft.id, draft.name, draft.format, draft.orientation, draft.box, fileName)
+                store.save(next, mapOf(fileName to data))
+                next
+            }
+        }
+    }
+
+    /* Several files at once, as on iOS. Pictures from the gallery are numbered, files give their name. */
+
+    fun importTeams(leagueId: String, uris: List<Uri>, fromGallery: Boolean) = importAll(
+        uris, { it.manifest.leagues.find { league -> league.id == leagueId }?.teams?.size ?: 0 }
+    ) { current, uri, index, count ->
+        val data: ByteArray = LogoProcessor.normalizedPng(getApplication<Application>().contentResolver, uri)
+        val name: String = importName(uri, "Team", count, index, fromGallery)
+        val fileName = "${UUID.randomUUID()}.png"
+        current.putTeam(leagueId, UUID.randomUUID().toString(), name, "", fileName) to (fileName to data)
+    }
+
+    fun importSponsors(uris: List<Uri>, fromGallery: Boolean) = importAll(uris, { it.manifest.sponsors.size }) { current, uri, index, count ->
+        val data: ByteArray = LogoProcessor.trimmedPng(getApplication<Application>().contentResolver, uri)
+        val name: String = importName(uri, "Sponsor", count, index, fromGallery)
+        val fileName = "${UUID.randomUUID()}.png"
+        current.addSponsor(UUID.randomUUID().toString().uppercase(), name, fileName) to (fileName to data)
+    }
+
+    fun importIcons(uris: List<Uri>, fromGallery: Boolean) = importAll(uris, { it.manifest.icons.orEmpty().size }) { current, uri, index, count ->
+        val data: ByteArray = LogoProcessor.iconPng(getApplication<Application>().contentResolver, uri)
+        val name: String = importName(uri, "Icon", count, index, fromGallery)
+        val fileName = "${UUID.randomUUID()}.png"
+        current.addIcon(UUID.randomUUID().toString().uppercase(), name, fileName) to (fileName to data)
+    }
+
+    /** One overlay opens the dialog; several are stored with the area found in each. */
+    fun importOverlays(uris: List<Uri>, fromGallery: Boolean) {
+        if (uris.size == 1) {
+            openOverlay(uris.first())
+            return
+        }
+        importAll(uris, { it.manifest.overlays.size }, clearHistory = true) { current, uri, index, count ->
+            val draft: OverlayDraft = OverlayDraft.read(getApplication<Application>().contentResolver, uri)
+            val name: String = if (fromGallery) ImportNames.numbered("Overlay", count, index) else draft.name
             val fileName = "${UUID.randomUUID()}.png"
-            val next: Library = current.addOverlay(draft.id, draft.name, draft.format, draft.orientation, draft.box, fileName)
-            store.save(next, mapOf(fileName to data))
+            val data: ByteArray = checkNotNull(draft.data)
+            current.addOverlay(draft.id, name, draft.format, draft.orientation, draft.box, fileName) to (fileName to data)
+        }
+    }
+
+    /** [work] adds one file; a file that fails is counted and the others are still imported. */
+    private fun importAll(uris: List<Uri>, existing: (Library) -> Int, clearHistory: Boolean = false,
+                          work: (Library, Uri, Int, Int) -> Pair<Library, Pair<String, ByteArray>>) {
+        if (uris.isEmpty()) return
+        mutate { current ->
+            if (clearHistory) history.clear()
+            val before: Int = current.files.size
+            val count: Int = existing(current)
+            var next: Library = current
+            val files: MutableMap<String, ByteArray> = mutableMapOf()
+            val failures: MutableList<String> = mutableListOf()
+            uris.forEachIndexed { index: Int, uri: Uri ->
+                try {
+                    val (changed: Library, file: Pair<String, ByteArray>) = work(next, uri, index, count)
+                    next = changed
+                    files[file.first] = file.second
+                } catch (e: Exception) {
+                    failures.add(e.message ?: "")
+                } catch (e: OutOfMemoryError) {
+                    failures.add("The image is too large for this device.")
+                }
+            }
+            if (next.files.size != before || files.isNotEmpty()) store.save(next, files)
+            if (failures.isNotEmpty()) {
+                message = "${failures.size} file(s) could not be imported." +
+                          if (uris.size == 1 && failures.first().isNotEmpty()) " ${failures.first()}" else ""
+            }
             next
         }
     }
 
-    fun addSponsor(uri: Uri, name: String) = mutate { current ->
-        val data: ByteArray = LogoProcessor.trimmedPng(getApplication<Application>().contentResolver, uri)
-        val fileName = "${UUID.randomUUID()}.png"
-        val next: Library = current.addSponsor(UUID.randomUUID().toString(), name, fileName)
-        store.save(next, mapOf(fileName to data))
-        next
-    }
-
-    /** Stores an own icon imported in the library. */
-    fun addIconToLibrary(uri: Uri) = mutate { current ->
-        val resolver: ContentResolver = getApplication<Application>().contentResolver
-        val data: ByteArray = LogoProcessor.trimmedPng(resolver, uri)
-        val display: String = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+    private fun displayName(uri: Uri): String? =
+        getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: "Icon"
-        val fileName = "${UUID.randomUUID()}.png"
-        val next: Library = current.addIcon(UUID.randomUUID().toString().uppercase(), display.substringBeforeLast('.'), fileName)
-        store.save(next, mapOf(fileName to data))
-        next
-    }
+        }
 
-    /** Stores an own icon and puts it in front of the Game Day text [item]. */
-    fun importIcon(uri: Uri, leagueId: String, item: String) = mutate { current ->
-        val resolver: ContentResolver = getApplication<Application>().contentResolver
-        val data: ByteArray = LogoProcessor.trimmedPng(resolver, uri)
-        val display: String = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: "Icon"
-        val id: String = UUID.randomUUID().toString().uppercase()
-        val fileName = "${UUID.randomUUID()}.png"
-        val next: Library = current.addIcon(id, display.substringBeforeLast('.'), fileName)
-            .setItemValue(leagueId, item, "icon", JsonPrimitive("icon:$id"))
-        store.save(next, mapOf(fileName to data))
-        next
-    }
+    private fun importName(uri: Uri, kind: String, count: Int, index: Int, fromGallery: Boolean): String =
+        if (fromGallery) ImportNames.numbered(kind, count, index)
+        else ImportNames.fromFile(displayName(uri), ImportNames.numbered(kind, count, index))
 
     /** Copies a TrueType or OpenType font into the library. */
-    fun importFont(uri: Uri) = mutate { current ->
+    fun importFont(uri: Uri) = importFonts(listOf(uri))
+
+    fun importFonts(uris: List<Uri>) = mutate { current ->
+        var next: Library = current
+        val names: MutableList<String> = mutableListOf()
+        val failures: MutableList<String> = mutableListOf()
+        uris.forEach { uri: Uri ->
+            try {
+                val added: Pair<Library, String> = addFontFile(next, uri)
+                next = added.first
+                names.add(added.second)
+            } catch (e: Exception) {
+                failures.add(e.message ?: "That did not work.")
+            }
+        }
+        message = when {
+            failures.isEmpty() && names.size == 1 -> "Font ${names.first()} imported."
+            failures.isEmpty()                    -> "${names.size} fonts imported."
+            uris.size == 1                        -> failures.first()
+            else                                  -> "${names.size} fonts imported, ${failures.size} could not be imported."
+        }
+        next
+    }
+
+    private fun addFontFile(current: Library, uri: Uri): Pair<Library, String> {
         val resolver: ContentResolver = getApplication<Application>().contentResolver
         val fileName: String = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -373,8 +451,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val storedName = "${UUID.randomUUID()}.$extension"
         val next: Library = current.addFont(fileName, storedName)
         store.save(next, mapOf(storedName to data))
-        message = "Font $name imported."
-        next
+        return next to name
     }
 
     private fun change(edit: (Library) -> Library) = mutate { current -> edit(current).also { store.save(it) } }

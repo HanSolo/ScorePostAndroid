@@ -11,6 +11,18 @@ Native Android version of ScorePost. Kotlin, Jetpack Compose, minSdk 29.
 2. Tests: `./gradlew :core:test`
 3. Run `app` on a device.
 
+## What's New (0.45)
+Brings the app closer to the iOS version.
+- **Library:** import several logos, sponsors, overlays, icons or fonts at once. Logos, sponsors, overlays and icons come from Photos or from Files.
+- **Overlays:** tap one in the Library to change it. Drag the orange box to move it, drag the dot to resize it, or use **Detect box**.
+- **Export** asks what goes into the package.
+- **Icons:** all icons of the iOS app, shown in groups.
+- **Choosing a team** opens a searchable list, with **No team**.
+- **Files browser:** hides JPEG copies of RAW files (can be switched off), opens a single file, reloads or forgets the folder.
+- The selected item shows its name in the preview; tap it to deselect.
+- Built-in fonts and their licenses are listed in the Library; fonts are shown in their own face.
+- The quick tour is a single new page.
+
 ## What's New (0.44)
 - Each score has its own style: size, font, filled or outlined, border, gradient, glow and box. **Copy style to…** makes the other one match.
 - Home and away team names, and the names shown for missing logos, are styled on their own. Game Day date and time are sized on their own.

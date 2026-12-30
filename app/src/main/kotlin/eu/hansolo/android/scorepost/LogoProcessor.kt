@@ -19,9 +19,14 @@ object LogoProcessor {
     private const val MAX_SPONSOR_SIDE: Int = 1024
 
     /** Sponsor logos are often wide: trimmed only, at most 1024 px on the longer side. */
-    fun trimmedPng(resolver: ContentResolver, uri: Uri): ByteArray {
+    fun trimmedPng(resolver: ContentResolver, uri: Uri): ByteArray = trimmed(resolver, uri, MAX_SPONSOR_SIDE)
+
+    /** Own icons: trimmed like sponsor logos, at most 512 px. */
+    fun iconPng(resolver: ContentResolver, uri: Uri): ByteArray = trimmed(resolver, uri, MAX_SIDE)
+
+    private fun trimmed(resolver: ContentResolver, uri: Uri, maxSide: Int): ByteArray {
         val cropped: Bitmap = trim(decode(resolver, uri))
-        val scale: Float = min(1f, MAX_SPONSOR_SIDE.toFloat() / max(cropped.width, cropped.height))
+        val scale: Float = min(1f, maxSide.toFloat() / max(cropped.width, cropped.height))
         val result: Bitmap = if (scale >= 1f) cropped else Bitmap.createScaledBitmap(
             cropped, max(1, (cropped.width * scale).roundToInt()), max(1, (cropped.height * scale).roundToInt()), true
         )

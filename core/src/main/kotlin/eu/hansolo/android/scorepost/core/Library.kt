@@ -34,6 +34,16 @@ data class Library(val manifest: Manifest, val files: List<String>) {
 
     // ---------------------------------------------------------------- exporting
 
+    /** The part of the library the user wants in a package, as on iOS: own icons go with the sponsor logos. */
+    fun only(leagueIds: Set<String>, overlays: Boolean, sponsors: Boolean, fonts: Boolean): Library =
+        copy(manifest = manifest.copy(
+            leagues  = manifest.leagues.filter { it.id in leagueIds },
+            overlays = if (overlays) manifest.overlays else emptyList(),
+            sponsors = if (sponsors) manifest.sponsors else emptyList(),
+            icons    = if (sponsors) manifest.icons else null,
+            fonts    = if (fonts) manifest.fonts else emptyList()
+        )).compact()
+
     /** The whole library as a package. Fails if a stored file is gone, rather than leaving it out. */
     fun toPackage(readFile: (String) -> ByteArray?, created: String = ScorePostPackage.timestamp()): ScorePostPackage {
         val library: Library = compact()

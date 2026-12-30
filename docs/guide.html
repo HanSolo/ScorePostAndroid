@@ -16,14 +16,14 @@ li{margin:.25rem 0}code{font-size:.95em}</style>
 <body>
 <p><a href="index.html">ScorePost</a> · <a href="guide.html">User Guide</a> · <a href="privacy.html">Privacy Policy</a> · <a href="data-safety.html">Data Safety</a></p>
 <h1>ScorePost for Android: User Guide</h1>
-<p>Halftime, final score, game day and player of the match images, made on your phone or tablet. This guide describes version 0.44.</p>
+<p>Halftime, final score, game day and player of the match images, made on your phone or tablet. This guide describes version 0.45.</p>
 <ul class="toc"><li><a href="#start">Quick start</a></li><li><a href="#library">Library: set up once</a></li><li><a href="#overlays">Your own overlays</a></li><li><a href="#editor">The Post screen</a></li><li><a href="#photo">Photo</a></li><li><a href="#match">Match</a></li><li><a href="#style">Style: the look of the whole post</a></li><li><a href="#elements">Elements: change one thing</a></li><li><a href="#move">Moving and aligning</a></li><li><a href="#sliders">Sliders and colors</a></li><li><a href="#save">Save and share</a></li><li><a href="#transfer">Backup and other devices</a></li><li><a href="#help">If something does not work</a></li></ul>
 
 <h2 id="start">Quick start</h2>
 <p>ScorePost makes four kinds of images: <strong>Halftime</strong>, <strong>Final</strong>, <strong>Game Day</strong> and <strong>Player</strong> (player of the match). It saves them to your device. It never posts anything itself: you share the image from your social media app.</p>
 <ol>
 <li>Open <strong>Library</strong> at the bottom. Tap the league button and choose <strong>New league…</strong></li>
-<li>Tap <strong>Add team</strong> for your team and your opponent.</li>
+<li>Next to <strong>Teams</strong>, tap <strong>Add</strong> and choose your team logos (yours and your opponent's) from Photos or Files.</li>
 <li>Open <strong>Post</strong> and choose <strong>Halftime</strong>.</li>
 <li>On the <strong>Photo</strong> tab, tap <strong>Choose photo</strong>.</li>
 <li>On the <strong>Match</strong> tab, choose home and away and enter the score.</li>
@@ -34,15 +34,16 @@ li{margin:.25rem 0}code{font-size:.95em}</style>
 <h3>Leagues</h3>
 <p>A league has its own teams and its own design for each kind of post. Use one per competition or sport. The league button lets you switch, create, rename or delete a league and set a league icon. <strong>Deleting a league also deletes its teams and layouts, and this cannot be undone.</strong></p>
 <h3>Teams</h3>
-<p>Tap <strong>Add team</strong> and enter name and city. The logo is optional: without one, the team name is shown in its place. Tap a team to edit it or to remove its logo. Press and hold to move it to another league or delete it.</p>
+<p>Next to <strong>Teams</strong>, tap <strong>Add</strong>. <strong>From Photos</strong> and <strong>From Files</strong> create one team per logo, several at once; teams from Files are named after the file, teams from Photos are numbered. <strong>New team without logo…</strong> asks for name and city; without a logo the team name is shown in its place. Tap a team to edit it, to change or remove its logo. Press and hold to move it to another league or delete it.</p>
 <h3>Overlays, sponsors, fonts and icons</h3>
 <table>
 <tr><th>Section</th><th>Button</th><th>What you can add</th><th>Used where</th></tr>
 <tr><td>Overlays</td><td>Import</td><td>PNG with transparency</td><td>Design → Style → Overlay and format</td></tr>
-<tr><td>Sponsors</td><td>Manage</td><td>Logo images</td><td>Design → Style → Sponsors</td></tr>
+<tr><td>Sponsors</td><td>Import</td><td>Logo images</td><td>Design → Style → Sponsors</td></tr>
 <tr><td>Fonts</td><td>Import</td><td>TrueType and OpenType fonts</td><td>Design → Elements → Font</td></tr>
 <tr><td>Icons</td><td>Import</td><td>Small pictures</td><td>Game Day texts, under Icon</td></tr>
 </table>
+<p>You can choose several files at once. Tap an overlay to change its name, arrangement and area. The built-in fonts and their licenses are listed too.</p>
 <p>Overlays, sponsors, fonts and icons are shared by all leagues, so deleting one removes it for all of them.</p>
 <h2 id="overlays">Your own overlays</h2>
 <p>An overlay is a frame or design that lies over your photo. ScorePost has a built-in one, and you can use your own or none.</p>
@@ -57,7 +58,8 @@ li{margin:.25rem 0}code{font-size:.95em}</style>
 </table>
 <p>After you pick the file, set a name, the arrangement (<strong>Horizontal bottom</strong>, <strong>Horizontal top</strong>, <strong>Vertical left</strong> or <strong>Vertical right</strong>) and the <strong>Area for logos and scores</strong> with the four sliders. The area is suggested from your image; <strong>Reset area</strong> brings the suggestion back.</p>
 <p>Don't draw team names, scores or logos into the overlay. ScorePost adds them.</p>
-<p>An overlay imported in the Library is only added to the list. One imported with <strong>Import PNG…</strong> on the Style tab is also applied to the current post. <strong>Edit</strong> next to the chosen overlay changes its name, arrangement and area.</p>
+<p>The <strong>area</strong> for logos and scores is the orange box: drag it to move it, drag the dot to resize it. Dashed outlines show where logos and scores will land. <strong>Detect box</strong> looks for the area again.</p>
+<p>An overlay imported in the Library is only added to the list; if you choose several, the area of each is detected automatically. One imported with <strong>Import PNG…</strong> on the Style tab is also applied to the current post. <strong>Edit</strong> next to the chosen overlay changes its name, arrangement and area.</p>
 <h2 id="editor">The Post screen</h2>
 <p>At the top you choose the league, the mode and the kind of post. Below are the preview, the panel and the tabs. Drag the small handle above the panel up or down to change its height.</p>
 <ul>
@@ -77,6 +79,7 @@ li{margin:.25rem 0}code{font-size:.95em}</style>
 <p>Black and white and color tints are under <a href="#style">Style → Photo look</a>.</p>
 <h3>Files: folders, star ratings and RAW</h3>
 <p><strong>Files</strong> browses a folder you choose, for example photos copied from your camera. It shows thumbnails, newest first. You can filter by star rating (<strong>All</strong>, <strong>Rated</strong>, up to <strong>5★</strong>) and change the thumbnail size. Stars are read from the photo or from an <code>.xmp</code> file next to it.</p>
+<p>Under <strong>Options</strong> you can choose another folder or a single file, <strong>Reload</strong> or <strong>Forget folder</strong>. JPEG copies of RAW files are hidden unless you switch that off.</p>
 <p>Supported RAW files are NEF, NRW, DNG, CR2 and ARW. ScorePost uses the preview image stored inside the RAW file. If that preview is small, the app tells you, and a camera JPEG will look sharper. CR3 is not supported.</p>
 <h2 id="match">Match</h2>
 <h3>Halftime and Final</h3>
@@ -144,7 +147,7 @@ li{margin:.25rem 0}code{font-size:.95em}</style>
 <li><strong>Instagram safe zone</strong> (also under ⚙) shows what Instagram may cut off or cover. It is not part of the saved image.</li>
 </ul>
 <h2 id="transfer">Backup and other devices</h2>
-<p>In the Library, <strong>Export</strong> writes a <code>.scorepost</code> file with your leagues, teams, overlays, sponsors, fonts and layouts. <strong>Import</strong> reads one, also from ScorePost on iPhone or iPad. You can also open a <code>.scorepost</code> file from a file manager.</p>
+<p>In the Library, <strong>Export</strong> asks what to include (leagues, overlays, sponsor logos and icons, your fonts) and writes a <code>.scorepost</code> file. <strong>Import</strong> reads one, also from ScorePost on iPhone or iPad. You can also open a <code>.scorepost</code> file from a file manager.</p>
 <p>When importing, choose <strong>Only add new</strong> to keep what you have, or <strong>Overwrite</strong> to replace matching entries with those from the file.</p>
 <div class="tip"><p><strong>Keep a backup.</strong> Export after setting up and keep the file somewhere else. Uninstalling the app deletes its data. Photos, saved looks and groups are not part of the file.</p></div>
 <h2 id="help">If something does not work</h2>

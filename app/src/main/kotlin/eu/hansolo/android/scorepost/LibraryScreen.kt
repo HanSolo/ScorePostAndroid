@@ -1,5 +1,7 @@
 package eu.hansolo.android.scorepost
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontFamily
 import android.graphics.BitmapFactory
 import androidx.compose.ui.platform.LocalContext
 import android.content.SharedPreferences
@@ -86,7 +88,7 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
     val context: Context = LocalContext.current
     val preferences: SharedPreferences = remember { context.getSharedPreferences("library", Context.MODE_PRIVATE) }
     var closed: List<String> by remember {
-        mutableStateOf(preferences.getStringSet("closed", null)?.toList() ?: listOf("Overlays", "Sponsors", "Fonts", "Icons"))
+        mutableStateOf(preferences.getStringSet("closed", null)?.toList() ?: listOf("Overlays", "Sponsors", "Built-in fonts", "My fonts", "Icons"))
     }
 
     val packagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -101,16 +103,26 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
         val chosen: LeagueEntry? = model.activeLeague
         if (uri != null && chosen != null) model.setLeagueIcon(chosen.id, uri)
     }
-    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) model.importFont(uri)
+    // Several files at once, from the gallery or from Files
+    val teamImporter: Importer = rememberImporter(arrayOf("image/*")) { uris: List<Uri>, fromPhotos: Boolean ->
+        model.activeLeague?.let { model.importTeams(it.id, uris, fromPhotos) }
     }
-
-    val overlayPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) model.openOverlay(uri)
+    val overlayImporter: Importer = rememberImporter(arrayOf("image/png")) { uris: List<Uri>, fromPhotos: Boolean ->
+        model.importOverlays(uris, fromPhotos)
     }
-
-    val iconImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) model.addIconToLibrary(uri)
+    val sponsorImporter: Importer = rememberImporter(arrayOf("image/*")) { uris: List<Uri>, fromPhotos: Boolean ->
+        model.importSponsors(uris, fromPhotos)
+    }
+    val iconImporter: Importer = rememberImporter(arrayOf("image/*")) { uris: List<Uri>, fromPhotos: Boolean ->
+        model.importIcons(uris, fromPhotos)
+    }
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) model.importFonts(uris)
+    }
+    var exporting: Boolean by rememberSaveable { mutableStateOf(false) }
+    var licenses: Boolean by rememberSaveable { mutableStateOf(false) }
+    val fonts: FontList by produceState(FontList(), library) {
+        value = withContext(Dispatchers.IO) { FontList.load(context, library, model::logoFile) }
     }
 
     fun toggle(title: String) {
@@ -145,15 +157,18 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                     }
                 }
                 Button(onClick = { packagePicker.launch(arrayOf("*/*")) }, enabled = library != null) { Text("Import") }
-                Button(onClick = { exportTarget.launch("ScorePost.scorepost") },
+                Button(onClick = { exporting = true },
                        enabled = library != null && library.manifest.leagues.isNotEmpty()) { Text("Export") }
                 TextButton(onClick = { about = true }) { Text("About") }
             }
             LazyColumn(Modifier.fillMaxSize()) {
                 val teams: List<TeamEntry> = league?.teams.orEmpty().sortedBy { it.name.lowercase() }
                 item(key = "header.Teams") {
-                    SectionHeader("Teams", teams.size, "Teams" !in closed, { toggle("Teams") },
-                                  if (league != null) "Add team" else null) { adding = true }
+                    SectionHeader("Teams", teams.size, "Teams" !in closed, { toggle("Teams") }) {
+                        if (league != null) {
+                            ImportMenu("Add", teamImporter, listOf("New team without logo…" to { adding = true }))
+                        }
+                    }
                 }
                 if ("Teams" !in closed) items(teams, key = { "team.${it.id}" }) { team: TeamEntry ->
                     LibraryLine(team.name, team.city, library?.fileName(team.logo)?.let(model::logoFile),
@@ -173,12 +188,13 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                 if (library != null) {
                     val manifest = library.manifest
                     item(key = "header.Overlays") {
-                        SectionHeader("Overlays", manifest.overlays.size, "Overlays" !in closed, { toggle("Overlays") },
-                                      "Import") { overlayPicker.launch(arrayOf("image/png")) }
+                        SectionHeader("Overlays", manifest.overlays.size, "Overlays" !in closed, { toggle("Overlays") }) {
+                            ImportMenu("Import", overlayImporter)
+                        }
                     }
                     if ("Overlays" !in closed) items(manifest.overlays, key = { "overlay.${it.id}" }) { overlay ->
-                        LibraryLine(overlay.name, "Use it under Design, Style",
-                              library.fileName(overlay.file)?.let(model::logoFile), onClick = {},
+                        LibraryLine(overlay.name, "Tap to set the area. Use it under Design, Style.",
+                              library.fileName(overlay.file)?.let(model::logoFile), onClick = { model.editOverlay(overlay) },
                               actions = listOf("Rename" to {
                                   renaming = Renaming(overlay.name) { name -> model.edit { it.renameOverlay(overlay.id, name) } }
                               }, "Delete" to {
@@ -186,8 +202,9 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                               }))
                     }
                     item(key = "header.Sponsors") {
-                        SectionHeader("Sponsors", manifest.sponsors.size, "Sponsors" !in closed, { toggle("Sponsors") },
-                                      "Manage") { showSponsors = true }
+                        SectionHeader("Sponsors", manifest.sponsors.size, "Sponsors" !in closed, { toggle("Sponsors") }) {
+                            ImportMenu("Import", sponsorImporter)
+                        }
                     }
                     if ("Sponsors" !in closed) items(manifest.sponsors, key = { "sponsor.${it.id}" }) { sponsor ->
                         LibraryLine(sponsor.name, null, library.fileName(sponsor.file)?.let(model::logoFile),
@@ -196,22 +213,29 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                                   deletion = Deletion(sponsor.name) { model.edit { it.deleteSponsor(sponsor.id) } }
                               }))
                     }
-                    item(key = "header.Fonts") {
-                        SectionHeader("Fonts", manifest.fonts.size, "Fonts" !in closed, { toggle("Fonts") },
-                                      "Import") { fontPicker.launch(arrayOf("*/*")) }
+                    item(key = "header.Builtin") {
+                        SectionHeader("Built-in fonts", fonts.builtIn.size, "Built-in fonts" !in closed,
+                                      { toggle("Built-in fonts") })
                     }
-                    if ("Fonts" !in closed) items(manifest.fonts, key = { "font.${it.fileName}" }) { font ->
-                        LibraryLine(font.fileName, null, null, onClick = {},
+                    if ("Built-in fonts" !in closed) {
+                        items(fonts.builtIn, key = { "builtin.${it.label}" }) { font: ListedFont -> FontPreview(font) }
+                        item(key = "licenses") { TextButton(onClick = { licenses = true }) { Text("Font licenses") } }
+                    }
+                    item(key = "header.Fonts") {
+                        SectionHeader("My fonts", manifest.fonts.size, "My fonts" !in closed, { toggle("My fonts") }) {
+                            TextButton(onClick = { fontPicker.launch(arrayOf("*/*")) }) { Text("Import") }
+                        }
+                    }
+                    if ("My fonts" !in closed) items(manifest.fonts, key = { "font.${it.fileName}" }) { font ->
+                        val listed: ListedFont = fonts.own[font.fileName] ?: ListedFont(font.fileName, null)
+                        LibraryLine(listed.label, null, null, onClick = {}, family = listed.family,
                               actions = listOf("Delete" to {
-                                  deletion = Deletion(font.fileName) { model.edit { it.deleteFont(font.fileName) } }
+                                  deletion = Deletion(listed.label) { model.edit { it.deleteFont(font.fileName) } }
                               }))
                     }
                     item(key = "header.Icons") {
-                        SectionHeader("Icons", manifest.icons.orEmpty().size, "Icons" !in closed, { toggle("Icons") },
-                                      "Import") {
-                            iconImporter.launch(arrayOf("image/*"))
-                            // Show the new entry
-                            if ("Icons" in closed) toggle("Icons")
+                        SectionHeader("Icons", manifest.icons.orEmpty().size, "Icons" !in closed, { toggle("Icons") }) {
+                            ImportMenu("Import", iconImporter)
                         }
                     }
                     if ("Icons" !in closed) items(manifest.icons.orEmpty(), key = { "icon.${it.id}" }) { icon ->
@@ -229,6 +253,23 @@ fun LibraryScreen(model: LibraryViewModel, onShowIntro: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (exporting && library != null) {
+        ExportDialog(library, { choice: ExportChoice ->
+            exporting = false
+            model.exportChoice = choice
+            exportTarget.launch("ScorePost.scorepost")
+        }, { exporting = false })
+    }
+
+    if (licenses) {
+        AlertDialog(
+            onDismissRequest = { licenses = false },
+            title            = { Text("Font licenses") },
+            text             = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(fonts.licenses) } },
+            confirmButton    = { TextButton(onClick = { licenses = false }) { Text("Close") } }
+        )
     }
 
     model.overlayDraft?.let { draft: OverlayDraft ->
@@ -333,19 +374,20 @@ private fun Logo(file: File?, size: Dp = 48.dp) {
 }
 
 @Composable
-private fun SectionHeader(title: String, count: Int, open: Boolean, onToggle: () -> Unit, button: String? = null,
-                          onButton: () -> Unit = {}) {
+private fun SectionHeader(title: String, count: Int, open: Boolean, onToggle: () -> Unit,
+                          button: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text("${if (open) "▾" else "▸"} $title ($count)", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        if (button != null) TextButton(onClick = onButton) { Text(button) }
+        button()
     }
 }
 
 /** One line of the library; pressing and holding offers the [actions]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryLine(name: String, detail: String?, file: File?, onClick: () -> Unit, actions: List<Pair<String, () -> Unit>>) {
+private fun LibraryLine(name: String, detail: String?, file: File?, onClick: () -> Unit, actions: List<Pair<String, () -> Unit>>,
+                        family: FontFamily? = null) {
     var menu: Boolean by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -357,7 +399,7 @@ private fun LibraryLine(name: String, detail: String?, file: File?, onClick: () 
         ) {
             if (file != null) Logo(file)
             Column {
-                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(name, style = MaterialTheme.typography.titleMedium, fontFamily = family)
                 if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -396,9 +438,7 @@ private fun TeamDialog(team: TeamEntry?, onSave: (String, String, Uri?) -> Unit,
     var name: String by rememberSaveable { mutableStateOf(team?.name.orEmpty()) }
     var city: String by rememberSaveable { mutableStateOf(team?.city.orEmpty()) }
     var logo: Uri? by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) logo = uri
-    }
+    val logoImporter: Importer = rememberImporter(arrayOf("image/*")) { uris: List<Uri>, _ -> logo = uris.first() }
     AlertDialog(
         onDismissRequest = onClose,
         title            = { Text(if (team == null) "New team" else "Edit team") },
@@ -406,11 +446,9 @@ private fun TeamDialog(team: TeamEntry?, onSave: (String, String, Uri?) -> Unit,
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NameField(name, "Name") { name = it }
                 NameField(city, "City") { city = it }
-                OutlinedButton(onClick = { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Text(if (logo == null) "Choose logo" else "Logo chosen")
-                }
+                if (team != null) ImportMenu(if (logo == null) "Choose logo" else "Logo chosen", logoImporter)
                 if (logo == null && team?.logo == null) {
-                    Text("Optional. Without a logo the team name is shown.", style = MaterialTheme.typography.bodySmall)
+                    Text("Without a logo the team name is shown. You can add one later.", style = MaterialTheme.typography.bodySmall)
                 }
                 if (team?.logo != null) {
                     TextButton(onClick = { onRemoveLogo(team.id) }) { Text("Remove logo") }

@@ -148,8 +148,12 @@ object PostRenderer {
             drawFitted(canvas, image, item.box, paint)
             return
         }
-        val box: Box = item.box
-        for (stroke in IconArt.shapes(item.name)) {
+        drawShapes(canvas, item.name, item.box, parse(item.color))
+    }
+
+    /** A built-in icon, also used by the icon picker. */
+    fun drawShapes(canvas: Canvas, name: String, box: Box, color: Int) {
+        for (stroke in IconArt.shapes(name)) {
             val path = Path()
             for (i in 0 until stroke.points.size - 1 step 2) {
                 val x: Float = (box.x + stroke.points[i] * box.width).toFloat()
@@ -157,15 +161,15 @@ object PostRenderer {
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             if (stroke.closed) path.close()
-            canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = parse(item.color)
-                if (stroke.width > 0) {
-                    style = Paint.Style.STROKE
-                    strokeWidth = (stroke.width * box.height).toFloat()
-                    strokeCap = Paint.Cap.ROUND
-                    strokeJoin = Paint.Join.ROUND
-                }
-            })
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = color
+            if (stroke.width > 0) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = (stroke.width * box.height).toFloat()
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeJoin = Paint.Join.ROUND
+            }
+            canvas.drawPath(path, paint)
         }
     }
 

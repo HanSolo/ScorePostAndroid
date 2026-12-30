@@ -54,7 +54,7 @@ fun MatchPanel(model: LibraryViewModel, library: Library, league: LeagueEntry, t
                editor: EditorViewModel) {
     val kind: PostKind = target.kind
     val scores: Boolean = kind == PostKind.HALFTIME || kind == PostKind.FINAL
-    if (kind != PostKind.PLAYER) Teams(model, league, target, inputs, editor)
+    if (kind != PostKind.PLAYER) Teams(model, library, league, target, inputs, editor)
     if (scores) {
         val teams: Map<String, TeamEntry> = league.teams.associateBy { it.id }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -86,16 +86,15 @@ fun MatchPanel(model: LibraryViewModel, library: Library, league: LeagueEntry, t
 
 /** Home and away, on halftime and final with a button that swaps them together with the scores. */
 @Composable
-private fun Teams(model: LibraryViewModel, league: LeagueEntry, target: Target, inputs: Inputs, editor: EditorViewModel) {
+private fun Teams(model: LibraryViewModel, library: Library, league: LeagueEntry, target: Target, inputs: Inputs, editor: EditorViewModel) {
     val teams: List<TeamEntry> = league.teams.sortedBy { it.name.lowercase() }
-    val options: List<Pair<String, String>> = teams.map { it.id to "${it.name} (${it.city})" }
     Setting("Home") {
-        Choice(teams.find { it.id == league.homeTeam }?.name ?: "Home team", options) { id: String ->
+        TeamChoice(teams.find { it.id == league.homeTeam }?.name ?: "Home team", teams, model, library) { id: String? ->
             model.chooseTeams(league.id, id, league.awayTeam)
         }
     }
     Setting("Away") {
-        Choice(teams.find { it.id == league.awayTeam }?.name ?: "Away team", options) { id: String ->
+        TeamChoice(teams.find { it.id == league.awayTeam }?.name ?: "Away team", teams, model, library) { id: String? ->
             model.chooseTeams(league.id, league.homeTeam, id)
         }
     }
