@@ -37,8 +37,22 @@ data class ItemStyle(
     /** Own width of the border (or of the line of outlined text) as a multiple; null = the shared setting. */
     val borderWidth    : Double? = null,
     /** Quarter turns clockwise; title and subtitle only. */
-    val turns          : Int     = 0
+    val turns          : Int     = 0,
+    /* Free rotation, glow, gradient, alignment and text box; see Effects */
+    val angle          : Double  = 0.0,
+    val glowHex        : String? = null,
+    val glowSize       : Double? = null,
+    val glowSpread     : Double? = null,
+    val glowOpacity    : Double? = null,
+    val gradient       : Double? = null,
+    val align          : String? = null,
+    val wrap           : Boolean = false,
+    val boxWidth       : Double? = null
 ) {
+    /** A plate, an icon, side lines and a two-colored word need one line. */
+    val canWrap: Boolean
+        get() = plateHex == null && icon.isEmpty() && !rules && fill2Hex == null && !outline2
+
     /** Plain texts keep the simple drawing (needsStyledRendering on iOS). */
     val needsStyledDrawing: Boolean
         get() = plateHex != null || tracking > 0.001 || shadow || icon.isNotEmpty() || rules || fill2Hex != null || outline2
@@ -53,7 +67,9 @@ data class ItemStyle(
                 n.bool("shadow") == true, n.string("icon").orEmpty(), n.bool("iconOriginal") == true,
                 n.bool("iconAfter") == true, n.bool("rules") == true, n.double("scale") ?: 1.0,
                 n.string("fontName"), n.bool("outlined"), n.bool("border"), n.string("strokeHex"), n.double("borderWidth"),
-                n.double("turns")?.toInt() ?: 0
+                n.double("turns")?.toInt() ?: 0,
+                n.double("angle") ?: 0.0, n.string("glowHex"), n.double("glowSize"), n.double("glowSpread"),
+                n.double("glowOpacity"), n.double("gradient"), n.string("align"), n.bool("wrap") == true, n.double("boxWidth")
             )
         }
     }
@@ -215,14 +231,22 @@ internal object GameDayComposer {
         SlotKind.TIME                           -> "time"
         SlotKind.ADDRESS                        -> "address"
         SlotKind.VERSUS                         -> "versus"
-        SlotKind.HOME_NAME                      -> "homeName"
-        SlotKind.AWAY_NAME                      -> "awayName"
+        SlotKind.HOME_NAME, SlotKind.AWAY_NAME -> "names"
         SlotKind.TEXT1                          -> "text1"
         SlotKind.TEXT2                          -> "text2"
         SlotKind.TEXT3                          -> "text3"
         SlotKind.TEXT4                          -> "text4"
         SlotKind.TEXT5                          -> "text5"
         else                                    -> null
+    }
+
+    /** The style key of any element; logos and sponsors only have rotation, glow and border. */
+    private fun effectKey(kind: SlotKind): String = when (kind) {
+        SlotKind.HOME_LOGO -> "homeLogo"
+        SlotKind.AWAY_LOGO -> "awayLogo"
+        SlotKind.SPONSOR   -> "sponsor"
+        SlotKind.SPONSOR2  -> "sponsor2"
+        else               -> itemKey(kind).orEmpty()
     }
 
     /** The key under which iOS stores the position of what this slot belongs to. */
@@ -356,12 +380,26 @@ internal object GameDayComposer {
             slot.copy(box = turnedFrame(slot, turns, shown(slot.kind, style), fontOf(slot.kind), style.tracking, format, measurer))
         }
 
-        // The width at which both team names fit; each name has its own style and wanted size
+        // A box width or wrapping changes the frame around its center; wrapped texts keep their font size
+        val wrapped: MutableMap<SlotKind, List<String>> = mutableMapOf()
+        slots = slots.map { slot ->
+            val key: String = itemKey(slot.kind) ?: return@map slot
+            val style: ItemStyle = setup.style(key)
+            if (slot.kind == SlotKind.ADDRESS || turnsOf(slot.kind) != 0) return@map slot
+            val string: String = shown(slot.kind, style)
+            if (string.isBlank()) return@map slot
+            val frame: Framed = framed(slot, Effects.of(style), style.canWrap, string, fontOf(slot.kind), style.tracking,
+                                       format, measurer)
+            frame.lines?.let { wrapped[slot.kind] = it }
+            slot.copy(box = frame.box, fontScale = frame.fontScale)
+        }
+
+        // The width at which both team names fit
         var fitting = Double.MAX_VALUE
         for (slot in slots.filter { it.kind == SlotKind.HOME_NAME || it.kind == SlotKind.AWAY_NAME }) {
             val style: ItemStyle = setup.style(itemKey(slot.kind)!!)
             val string: String = shown(slot.kind, style)
-            if (string.isEmpty()) continue
+            if (string.isEmpty() || slot.kind in wrapped) continue
             var wide: Double = measurer.width(string, fontOf(slot.kind), 100.0) + style.tracking * 100 * string.length +
                 100 * OUTLINE * 2 * if (text.bool("outline") != false || style.border == true ||
                     (style.outlined ?: (text.bool("textOutlined") == true)))
@@ -390,48 +428,73 @@ internal object GameDayComposer {
             text.child("parts").child(TeamName.standInKey(it)).string("fontName") ?: font
         }
 
+        /** A logo or sponsor with the glow and the border of its own style. */
+        fun imageItem(box: Box, file: String, style: ItemStyle): DrawItem.Picture {
+            val shorter: Double = min(box.width, box.height)
+            val bordered: Boolean = style.border == true
+            return DrawItem.Picture(box, file, Effects.of(style).glow(shorter * 0.05),
+                if (bordered) style.strokeHex ?: "#FFFFFF" else null,
+                if (bordered) max(shorter * 0.03 * (style.borderWidth ?: 1.0), 0.5) else 0.0)
+        }
+
         fun logoOrName(slot: Slot, team: TeamEntry?) {
-            library.fileName(team?.logo)?.let { items.add(DrawItem.Picture(slot.box, it)) }
+            val style: ItemStyle = setup.style(effectKey(slot.kind))
+            val element: MutableList<DrawItem> = mutableListOf()
+            library.fileName(team?.logo)?.let { element.add(imageItem(slot.box, it, style)) }
             standIns[slot.kind]?.let { name: FittedName ->
-                items.addAll(TeamName.standInLabels(name, text.child("parts").child(TeamName.standInKey(slot.kind)),
-                                                    font, fill, stroke, sharedStroke))
+                element.addAll(TeamName.standInLabels(name, text.child("parts").child(TeamName.standInKey(slot.kind)),
+                                                      font, fill, stroke, sharedStroke)
+                    .map { it.copy(glow = Effects.of(style).glow(min(slot.box.width, slot.box.height) * 0.05)) })
             }
+            items.addAll(element.tilted(slot.box, style.angle))
         }
 
         for (slot in slots) {
             when (slot.kind) {
                 SlotKind.HOME_LOGO -> logoOrName(slot, home)
                 SlotKind.AWAY_LOGO -> logoOrName(slot, away)
-                SlotKind.SPONSOR   -> sponsor?.let { items.add(DrawItem.Picture(slot.box, it)) }
+                SlotKind.SPONSOR   -> sponsor?.let {
+                    val style: ItemStyle = setup.style(effectKey(slot.kind))
+                    items.addAll(listOf(imageItem(slot.box, it, style)).tilted(slot.box, style.angle))
+                }
                 else               -> {
                     val style: ItemStyle = setup.style(itemKey(slot.kind)!!)
                     val string: String = shown(slot.kind, style)
                     if (string.isBlank()) continue
                     val isName: Boolean = slot.kind == SlotKind.HOME_NAME || slot.kind == SlotKind.AWAY_NAME
-                    val size: Double = if (isName) min(slot.box.height * slot.fontScale, fitting) else slot.box.height * slot.fontScale
+                    val lines: List<String>? = wrapped[slot.kind]
+                    val size: Double = if (isName && lines == null) min(slot.box.height * slot.fontScale, fitting)
+                                       else slot.box.height * slot.fontScale
                     val own: String = fontOf(slot.kind)
                     val edge: String? = borderColor(if (slot.outlined) stroke else null, style.border, style.strokeHex, sharedStroke)
                     val hollow: Boolean = style.outlined ?: (text.bool("textOutlined") == true)
                     val border: Double = if (edge == null && !hollow) 1.0
                                          else style.borderWidth ?: text.double("borderWidth") ?: 1.0
-                    val look2 = TextLook(own, style.fillHex ?: fill, edge, hollow, style, border)
+                    val fx: Effects = Effects.of(style)
+                    val look2 = TextLook(own, style.fillHex ?: fill, edge, hollow, style, border, fx.align)
                     val rows: Pair<String, String>? = if (slot.kind != SlotKind.ADDRESS) null else {
                         val natural: Double = measurer.width(string, own, size)
                         if (natural > 0 && slot.box.width / natural < 0.7) splitAddress(string) else null
                     }
-                    if (rows == null) {
-                        items.addAll(turned(slot.box, turnsOf(slot.kind)) { styled(library, string, it, size, look2, measurer) })
+                    val element: List<DrawItem> = if (lines != null) {
+                        listOf(DrawItem.Label(slot.box, lines.joinToString("\n"), own, size, look2.fill, edge,
+                                              size * OUTLINE * border, hollow, style.tracking * size, style.shadow,
+                                              align = fx.align))
+                    } else if (rows == null) {
+                        turned(slot.box, turnsOf(slot.kind)) { styled(library, string, it, size, look2, measurer) }
                     } else {
                         val upper = Box(slot.box.x, slot.box.y - slot.box.height, slot.box.width, slot.box.height)
-                        items.addAll(styled(library, rows.first, upper, size, look2, measurer))
-                        items.addAll(styled(library, rows.second, slot.box, size, look2, measurer))
+                        styled(library, rows.first, upper, size, look2, measurer) +
+                            styled(library, rows.second, slot.box, size, look2, measurer)
                     }
+                    items.addAll(element.styledWith(fx, size).tilted(slot.box, fx.angle))
                 }
             }
         }
 
         val movables: List<Movable> = groups.map { (name, indices) ->
-            Movable(name, name in blocks, union(indices.map { bases[it] }), union(indices.map { slots[it].box }))
+            val angle: Double = if (indices.size != 1) 0.0 else setup.style(effectKey(slots[indices.first()].kind)).angle
+            Movable(name, name in blocks, union(indices.map { bases[it] }), union(indices.map { slots[it].box }), angle)
         }.filter { movable ->
             !(movable.name.startsWith("homeLogo") && home?.logo == null && SlotKind.HOME_LOGO !in standIns) &&
                 !(movable.name.startsWith("awayLogo") && away?.logo == null && SlotKind.AWAY_LOGO !in standIns)
@@ -449,7 +512,7 @@ internal object GameDayComposer {
     }
 
     internal class TextLook(val font: String, val fill: String, val stroke: String?, val hollow: Boolean, val item: ItemStyle,
-                            val border: Double = 1.0)
+                            val border: Double = 1.0, val align: Align = Align.CENTER)
 
     /** One line with its plate, icon, side lines and two-colored last word, shrunk to fit [box]. */
     internal fun styled(library: Library, string: String, box: Box, wanted: Double, look: TextLook,
@@ -480,6 +543,14 @@ internal object GameDayComposer {
         }
         val top: Double = box.midY - plateH / 2
         val result: MutableList<DrawItem> = mutableListOf()
+        // Lines left and right fill the frame, so only texts without them can stand at one side
+        val visible: Double = if (plated) plateW else content
+        val center: Double = when {
+            item.rules                 -> box.midX
+            look.align == Align.LEFT   -> min(box.midX, box.x + visible / 2)
+            look.align == Align.RIGHT  -> max(box.midX, box.right - visible / 2)
+            else                       -> box.midX
+        }
         if (item.rules) {
             val length: Double = (box.width - plateW) / 2 - size * 0.8
             val thick: Double = max(2.0, size * 0.05)
@@ -489,11 +560,11 @@ internal object GameDayComposer {
             }
         }
         if (plated) {
-            result.add(DrawItem.Plate(Box(box.midX - plateW / 2, top, plateW, plateH), item.plateHex!!, item.plateOpacity,
+            result.add(DrawItem.Plate(Box(center - plateW / 2, top, plateW, plateH), item.plateHex!!, item.plateOpacity,
                                       item.skew.coerceIn(0.0, 0.6) * plateH, item.pill, item.plateBorderHex,
                                       max(2.0, size * 0.06), if (item.shadow) size * 0.12 else 0.0))
         }
-        var x: Double = box.midX - content / 2
+        var x: Double = center - content / 2
         fun icon() {
             val edge: Double = size * 0.9
             val own: String? = item.icon.takeIf { it.startsWith("icon:") }?.removePrefix("icon:")?.uppercase()

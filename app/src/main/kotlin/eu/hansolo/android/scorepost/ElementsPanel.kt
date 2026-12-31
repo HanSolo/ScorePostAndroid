@@ -47,7 +47,8 @@ import eu.hansolo.android.scorepost.core.setLookFlag
 import eu.hansolo.android.scorepost.core.TeamEntry
 import eu.hansolo.android.scorepost.core.setPartLook
 import eu.hansolo.android.scorepost.core.setTextPart
-import eu.hansolo.android.scorepost.core.copyScoreStyle
+import eu.hansolo.android.scorepost.core.Effects
+import eu.hansolo.android.scorepost.core.elementEffects
 import eu.hansolo.android.scorepost.core.setPlayerTitleItem
 import eu.hansolo.android.scorepost.core.setTextFlag
 import eu.hansolo.android.scorepost.core.setTextNumber
@@ -64,7 +65,6 @@ private const val DEFAULT: String = "default"
 private const val SYSTEM: String = "system"
 private const val IMPORT_FONT: String = "import"
 private const val SHARED: String = "shared"
-private const val DEFAULT_GLOW: String = "#FF3B1F"
 
 /** The own settings of one text; null = the shared setting. */
 private class PartLook(val fontName: String?, val scale: Double?, val outlined: Boolean?, val fillHex: String?,
@@ -264,30 +264,9 @@ private fun PartControls(on: Inspector, part: String, size: PartSize, rotatable:
             set("scale", JsonPrimitive(rounded(value)))
         }
     }
-    if (rotatable) {
-        val turns: Int = (((own.turns ?: 0) % 4) + 4) % 4
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (0..3).forEach { way: Int ->
-                FilterChip(selected = turns == way, label = { Text("${way * 90}°") },
-                           onClick = { set("turns", way.takeIf { it != 0 }?.let { JsonPrimitive(it) }) })
-            }
-        }
-    }
-    ColorSetting("Color", own.fillHex, "Shared color") { string("fillHex", it) }
     val hollow: Boolean = own.outlined ?: on.allHollow
     FilledOrOutlined(hollow) { set("outlined", JsonPrimitive(it)) }
-    if (!hollow) {
-        Toggle("Border", own.border ?: on.outline) { value: Boolean ->
-            set("border", if (value == on.outline) null else JsonPrimitive(value))
-        }
-        if (own.border ?: on.outline) ColorSetting("Border color", own.strokeHex, "Shared color") { string("strokeHex", it) }
-    }
-    if (hollow || (own.border ?: on.outline)) {
-        SizeSetting(if (hollow) "Line width" else "Border width", own.borderWidth ?: on.sharedBorder, BORDER_WIDTHS,
-                    on.sharedBorder, changed = own.borderWidth != null, onReset = { set("borderWidth", null) }) { value: Double ->
-            set("borderWidth", if (abs(value - on.sharedBorder) < 0.005) null else JsonPrimitive(rounded(value)))
-        }
-    }
+    ColorSetting("Color", own.fillHex, "Shared color") { string("fillHex", it) }
     val font: String? = own.fontName
     Setting("Font") {
         Choice(if (font == null) "Shared font" else font.ifEmpty { "System" },
@@ -299,6 +278,56 @@ private fun PartControls(on: Inspector, part: String, size: PartSize, rotatable:
             }
         }
     }
+    Section(if (hollow) "Line" else "Border", "element.border", open = false) {
+        if (!hollow) {
+            Toggle("Border", own.border ?: on.outline) { value: Boolean ->
+                set("border", if (value == on.outline) null else JsonPrimitive(value))
+            }
+            if (own.border ?: on.outline) ColorSetting("Border color", own.strokeHex, "Shared color") { string("strokeHex", it) }
+        }
+        if (hollow || (own.border ?: on.outline)) {
+            SizeSetting(if (hollow) "Line width" else "Border width", own.borderWidth ?: on.sharedBorder, BORDER_WIDTHS,
+                        on.sharedBorder, changed = own.borderWidth != null, onReset = { set("borderWidth", null) }) { value: Double ->
+                set("borderWidth", if (abs(value - on.sharedBorder) < 0.005) null else JsonPrimitive(rounded(value)))
+            }
+        }
+    }
+    val fx: Effects = elementEffects(on.league, on.kind, part)
+    // Plates, icons, side lines and two colors need one line; the address has its own rows
+    val wrappable: Boolean = part != "address" && when {
+        on.kind == PostKind.GAME_DAY -> gameDaySettings(on.league).style(part).canWrap
+        on.kind == PostKind.PLAYER && part == "title" -> on.text.titleItem.let { box: LookValues ->
+            box.string("plateHex") == null
+        }
+        else -> true
+    }
+    Section("Layout", "element.layout", open = false) {
+        if (rotatable) {
+            val turns: Int = (((own.turns ?: 0) % 4) + 4) % 4
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..3).forEach { way: Int ->
+                    FilterChip(selected = turns == way, label = { Text("${way * 90}°") },
+                               onClick = { set("turns", way.takeIf { it != 0 }?.let { JsonPrimitive(it) }) })
+                }
+            }
+        }
+        LayoutControls(fx, text = true, wrappable = wrappable, set = ::set)
+    }
+    Section("Glow and gradient", "element.effects", open = false) {
+        GlowControls(fx, ::set)
+        GradientControls(fx, ::set)
+    }
+}
+
+/** Border, tilt and glow of one logo or sponsor. */
+@Composable
+private fun ImageEffects(on: Inspector, part: String) {
+    val own: PartLook = on.partLook(part)
+    fun set(field: String, value: JsonPrimitive?) = on.model.edit { it.setPartLook(on.league.id, on.kind, part, field, value) }
+    val fx: Effects = elementEffects(on.league, on.kind, part)
+    ImageBorderControls(own.border == true, own.strokeHex, own.borderWidth, ::set)
+    LayoutControls(fx, text = false, wrappable = false, set = ::set)
+    GlowControls(fx, ::set)
 }
 
 @Composable
@@ -338,8 +367,10 @@ private fun Element(on: Inspector, picked: String, titleUnit: Double) {
         "logoGroup", "logoGroupV" -> Logos(on, home = true, away = true)
         "homeLogo"  -> Logos(on, home = true, away = false)
         "awayLogo"  -> Logos(on, home = false, away = true)
-        "sponsor"   -> SponsorControls(on.model, on.library, on.league, on.kind, second = false)
-        "sponsor2"  -> SponsorControls(on.model, on.library, on.league, on.kind, second = true)
+        "sponsor", "sponsor2" -> {
+            SponsorControls(on.model, on.library, on.league, on.kind, second = picked == "sponsor2")
+            Section("Border, tilt and glow", "element.tiltglow", open = false) { ImageEffects(on, picked) }
+        }
         "divider"   -> Divider(on)
         "firstName", "lastName" -> {
             val nameScale: Double = (on.text.number("nameScale") ?: 1.0) *
@@ -375,96 +406,87 @@ private fun PlayerTitleBox(on: Inspector) {
     }
 }
 
-/** Everything about one score. The other one keeps its own settings. */
+/** One score: what is its own on top, what both scores share below. */
 @Composable
 private fun Score(on: Inspector, home: Boolean) {
-    val side: String = if (home) "home" else "away"
-    val part = "${side}Score"
+    val part: String = if (home) "homeScore" else "awayScore"
     val own: LookValues = on.text.part(part)
     fun set(field: String, value: JsonPrimitive?) = on.model.edit { it.setPartLook(on.league.id, on.kind, part, field, value) }
-    fun rounded(value: Double): JsonPrimitive = JsonPrimitive((value * 100).roundToInt() / 100.0)
 
-    /* A slider that falls back to the value of both scores until this one gets its own */
-    @Composable
-    fun slider(label: String, field: String, sharedKey: String, default: Double, range: ClosedFloatingPointRange<Float>) {
-        val shared: Double = on.text.number(sharedKey) ?: default
-        SizeSetting(label, own.number(field) ?: shared, range, shared, changed = own.number(field) != null,
-                    onReset = { set(field, null) }) { set(field, rounded(it)) }
+    val boxed: Boolean = on.text.flag("scoreBox") == true
+    val hollow: Boolean = !boxed && own.flag("outlined") == true
+    if (!boxed) FilledOrOutlined(hollow) { set("outlined", if (it) JsonPrimitive(true) else null) }
+    ColorSetting("Color", own.string("fillHex"), "Score color") { value: String? -> set("fillHex", value?.let { JsonPrimitive(it) }) }
+    if (boxed) {
+        ColorSetting("Box color", own.string("boxHex") ?: on.text.string("scoreBoxHex"), "Yellow") { value: String? ->
+            set("boxHex", value?.let { JsonPrimitive(it) })
+        }
+    }
+    val fx: Effects = elementEffects(on.league, on.kind, part)
+    Section("Layout", "element.layout", open = false) { LayoutControls(fx, text = false, wrappable = false, set = ::set) }
+    Section("Glow and gradient", "element.effects", open = false) {
+        GlowControls(fx, ::set)
+        GradientControls(fx, ::set)
     }
 
-    val boxed: Boolean = own.flag("box") ?: (on.text.flag("scoreBox") == true)
-    val hollow: Boolean = !boxed && on.text.flag("${side}ScoreOutlined") == true
-    slider("Size", "scale", "scoreScale", 1.0, 0.2f..1.0f)
-    ColorSetting("Color", on.text.string("${side}ScoreFillHex"), "Score color") { on.textString("${side}ScoreFillHex", it) }
-    val font: String? = own.string("fontName")
-    Setting("Font") {
-        Choice(if (font == null) "Same as text" else font.ifEmpty { "System" },
-               listOf(DEFAULT to "Same as text", SYSTEM to "System") + on.names.map { it to it } + (IMPORT_FONT to "Import font…")) { id: String ->
-            when (id) {
-                IMPORT_FONT -> on.importFont()
-                DEFAULT     -> set("fontName", null)
-                SYSTEM      -> set("fontName", JsonPrimitive(""))
-                else        -> set("fontName", JsonPrimitive(id))
+    SizeSetting("Score size (both)", on.text.number("scoreScale") ?: 1.0, 0.2f..1.0f, 1.0) { value: Double ->
+        on.textNumber("scoreScale", (value * 100).roundToInt() / 100.0)
+    }
+    Section("Font, box and border (both)", "element.scoreshared", open = false) {
+        val font: String? = on.text.string("scoreFontName")
+        Setting("Font") {
+            Choice(if (font == null) "Same as title" else font.ifEmpty { "System" },
+                   listOf(DEFAULT to "Same as title", SYSTEM to "System") + on.names.map { it to it } + (IMPORT_FONT to "Import font…")) { id: String ->
+                when (id) {
+                    IMPORT_FONT -> on.importFont()
+                    DEFAULT     -> on.textString("scoreFontName", null)
+                    SYSTEM      -> on.textString("scoreFontName", "")
+                    else        -> on.textString("scoreFontName", id)
+                }
             }
         }
-    }
-
-    if (!boxed) {
-        FilledOrOutlined(hollow) { on.textFlag("${side}ScoreOutlined", it) }
-        val bordered: Boolean = own.flag("border") ?: on.outline
-        Toggle("Border", bordered) { value: Boolean -> set("border", JsonPrimitive(value)) }
-        if (bordered) ColorSetting("Border color", own.string("strokeHex"), "Shared color") { value: String? ->
-            set("strokeHex", value?.let { JsonPrimitive(it) })
+        // Switching the box on also makes the digits black, unless a digit color was chosen (as on iOS)
+        Toggle("Colored box behind the scores", boxed) { value: Boolean ->
+            val sharedColor: String? = on.text.string("scoreFillHex")
+            val plain: List<String> = listOf("homeScore", "awayScore").filter { on.text.part(it).string("fillHex") == null }
+            on.model.edit { current: Library ->
+                var next: Library = current.setTextFlag(on.league.id, on.kind, "scoreBox", value)
+                if (value && sharedColor == null) plain.forEach { side: String ->
+                    next = next.setPartLook(on.league.id, on.kind, side, "fillHex", JsonPrimitive("#000000"))
+                }
+                next
+            }
         }
-        if (bordered || hollow) {
-            SizeSetting(if (hollow) "Line width" else "Border width", own.number("borderWidth") ?: on.sharedBorder,
-                        BORDER_WIDTHS, on.sharedBorder, changed = own.number("borderWidth") != null,
-                        onReset = { set("borderWidth", null) }) { set("borderWidth", rounded(it)) }
-        }
-    }
-
-    val graded: Boolean = on.text.flag("${side}ScoreGradient") == true
-    Toggle("Gradient", graded) { on.textFlag("${side}ScoreGradient", it) }
-    if (graded) slider("Gradient", "gradientAmount", "scoreGradientAmount", 0.4, 0.1f..0.8f)
-    val glow: String? = on.text.string("${side}ScoreGlowHex")
-    Toggle("Glow", glow != null) { value: Boolean -> on.textString("${side}ScoreGlowHex", if (value) DEFAULT_GLOW else null) }
-    if (glow != null) {
-        ColorSetting("Glow color", glow, "Orange red") { on.textString("${side}ScoreGlowHex", it ?: DEFAULT_GLOW) }
-        slider("Glow size", "glowSize", "scoreGlowSize", 1.0, 0.3f..2.0f)
-        slider("Spread", "glowSpread", "scoreGlowSpread", 1.0, 0.2f..2.0f)
-        slider("Strength", "glowOpacity", "scoreGlowOpacity", 0.6, 0.1f..1.0f)
-    }
-
-    // Switching the box on also makes the digits black, unless a digit color was chosen (as on iOS)
-    Toggle("Colored box behind the score", boxed) { value: Boolean ->
-        val blacken: Boolean = value && on.text.string("scoreFillHex") == null && on.text.string("${side}ScoreFillHex") == null
-        on.model.edit { current: Library ->
-            val switched: Library = current.setPartLook(on.league.id, on.kind, part, "box", JsonPrimitive(value))
-            if (blacken) switched.setTextString(on.league.id, on.kind, "${side}ScoreFillHex", "#000000") else switched
+        if (!boxed) {
+            Toggle("Border", on.outline) { on.textFlag("outline", it) }
+            if (on.outline) ColorSetting("Border color", on.text.string("strokeHex"), "Black") { on.textString("strokeHex", it) }
+            val anyHollow: Boolean = listOf("homeScore", "awayScore").any { on.text.part(it).flag("outlined") == true }
+            if (on.outline || anyHollow) SharedBorderWidth(on)
         }
     }
-    if (boxed) {
-        ColorSetting("Box color", on.text.string("${side}ScoreBoxHex"), "Yellow") { on.textString("${side}ScoreBoxHex", it) }
-    }
-
-    OutlinedButton(onClick = { on.model.edit { it.copyScoreStyle(on.league.id, on.kind, home) } }) {
-        Text(if (home) "Copy style to away score" else "Copy style to home score")
-    }
-    InfoNote("Each score has its own style and size.")
+    InfoNote("Both scores always have the same size. Size, font, box on/off and border are shared; color, " +
+             "filled or outlined, tilt, glow and gradient are for each score.")
 }
 
 @Composable
 private fun Logos(on: Inspector, home: Boolean, away: Boolean) {
     LogoControls(on.model, on.league, on.kind, home, away)
+    Section("Border, tilt and glow", "element.tiltglow", open = false) {
+        if (home) {
+            if (away) Text("Home logo", style = MaterialTheme.typography.titleSmall)
+            key("homeLogo") { ImageEffects(on, "homeLogo") }
+        }
+        if (away) {
+            if (home) Text("Away logo", style = MaterialTheme.typography.titleSmall)
+            key("awayLogo") { ImageEffects(on, "awayLogo") }
+        }
+    }
     // A team without a logo shows its name in this place
     if (home) StandInControls(on, home = true)
     if (away) StandInControls(on, home = false)
     if (on.kind != PostKind.GAME_DAY) return
     val setup: GameDaySettings = gameDaySettings(on.league)
-    if (setup.namesMode != "off") {
-        if (home) TeamNameControls(on, "homeName", "Home team name")
-        if (away) TeamNameControls(on, "awayName", "Away team name")
-    }
+    if (setup.namesMode != "off") TeamNameControls(on, "names", "Team names")
     // Grouped logos carry the word between the teams with them, it cannot be picked on its own
     if (!setup.logosFree) {
         Section("Word between the teams", "elements.versus", open = false) {

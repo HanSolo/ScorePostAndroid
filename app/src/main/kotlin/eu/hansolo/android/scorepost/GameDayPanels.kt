@@ -188,40 +188,42 @@ fun ItemEffects(model: LibraryViewModel, library: Library, league: LeagueEntry, 
     fun flag(field: String, value: Boolean) = set(field, if (value) JsonPrimitive(true) else null)
     fun number(field: String, value: Double) = set(field, JsonPrimitive((value * 100).roundToInt() / 100.0))
 
-    Toggle("Capitals", style.uppercase) { flag("uppercase", it) }
-    Toggle("Shadow", style.shadow) { flag("shadow", it) }
-    Toggle("Lines left and right", style.rules) { flag("rules", it) }
-    SizeSetting("Spacing", style.tracking, 0f..0.3f, 0.0) { number("tracking", it) }
+    Section("Decoration", "element.decoration", open = false) {
+        Toggle("Capitals", style.uppercase) { flag("uppercase", it) }
+        Toggle("Shadow", style.shadow) { flag("shadow", it) }
+        Toggle("Lines left and right", style.rules) { flag("rules", it) }
+        SizeSetting("Spacing", style.tracking, 0f..0.3f, 0.0) { number("tracking", it) }
 
-    var picking: Boolean by remember(item) { mutableStateOf(false) }
-    val current: String = IconArt.choices.find { it.first == style.icon }?.second
-        ?: library.manifest.icons.orEmpty().find { "icon:${it.id}".equals(style.icon, ignoreCase = true) }?.name
-        ?: style.icon.ifEmpty { "No icon" }
-    Setting("Icon") { OutlinedButton(onClick = { picking = true }) { Text(current, maxLines = 1) } }
-    if (picking) {
-        IconPicker(model, library, style.icon, style.iconOriginal,
-                   onPick        = { id: String -> string("icon", id.ifEmpty { null }) },
-                   onKeepsColors = { on: Boolean -> flag("iconOriginal", on) },
-                   onClose       = { picking = false })
-    }
-    if (style.icon.isNotEmpty()) {
-        Toggle("Icon after the text", style.iconAfter) { flag("iconAfter", it) }
-    }
-    if (style.icon.startsWith("icon:")) {
-        Toggle("Keep the icon's own colors", style.iconOriginal) { flag("iconOriginal", it) }
-        var confirm: Boolean by remember(style.icon) { mutableStateOf(false) }
-        TextButton(onClick = {
-            if (confirm) model.edit { it.deleteIcon(style.icon.removePrefix("icon:")) } else confirm = true
-        }) { Text(if (confirm) "Delete for all leagues?" else "Delete this icon") }
-    }
+        var picking: Boolean by remember(item) { mutableStateOf(false) }
+        val current: String = IconArt.choices.find { it.first == style.icon }?.second
+            ?: library.manifest.icons.orEmpty().find { "icon:${it.id}".equals(style.icon, ignoreCase = true) }?.name
+            ?: style.icon.ifEmpty { "No icon" }
+        Setting("Icon") { OutlinedButton(onClick = { picking = true }) { Text(current, maxLines = 1) } }
+        if (picking) {
+            IconPicker(model, library, style.icon, style.iconOriginal,
+                       onPick        = { id: String -> string("icon", id.ifEmpty { null }) },
+                       onKeepsColors = { on: Boolean -> flag("iconOriginal", on) },
+                       onClose       = { picking = false })
+        }
+        if (style.icon.isNotEmpty()) {
+            Toggle("Icon after the text", style.iconAfter) { flag("iconAfter", it) }
+        }
+        if (style.icon.startsWith("icon:")) {
+            Toggle("Keep the icon's own colors", style.iconOriginal) { flag("iconOriginal", it) }
+            var confirm: Boolean by remember(style.icon) { mutableStateOf(false) }
+            TextButton(onClick = {
+                if (confirm) model.edit { it.deleteIcon(style.icon.removePrefix("icon:")) } else confirm = true
+            }) { Text(if (confirm) "Delete for all leagues?" else "Delete this icon") }
+        }
 
-    PlateEditor(style.plateHex, style.plateBorderHex, style.plateOpacity, style.skew, style.pill, style.plateWide,
-                homeLogoColor(model, library, league), ::set)
+        PlateEditor(style.plateHex, style.plateBorderHex, style.plateOpacity, style.skew, style.pill, style.plateWide,
+                    homeLogoColor(model, library, league), ::set)
 
-    if (item == "title") {
-        ColorSetting("Last word", style.fill2Hex, "Same color") { string("fill2Hex", it) }
-        Toggle("Last word as outline", style.outline2) { flag("outline2", it) }
-        InfoNote("The title needs at least two words for a second color.")
+        if (item == "title") {
+            ColorSetting("Last word", style.fill2Hex, "Same color") { string("fill2Hex", it) }
+            Toggle("Last word as outline", style.outline2) { flag("outline2", it) }
+            InfoNote("The title needs at least two words for a second color.")
+        }
     }
 }
 

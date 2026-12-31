@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -210,10 +211,13 @@ fun MovePreview(scene: Scene, inputs: Inputs, target: Target, model: LibraryView
         val dashed = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))
         shown.post.movables.forEach { movable: Movable ->
             val active: Boolean = movable.name in chosen
-            drawRect(FRAME.copy(alpha = if (active) 1f else if (chosen.isNotEmpty()) 0.4f else 0.9f),
-                     topLeft = Point(movable.box.x.toFloat() * scaleX, movable.box.y.toFloat() * scaleY),
-                     size    = Extent(movable.box.width.toFloat() * scaleX, movable.box.height.toFloat() * scaleY),
-                     style   = Stroke((if (active) 2.5.dp else 1.5.dp).toPx(), pathEffect = if (active) null else dashed))
+            // The frame turns with a tilted element; touching uses the upright frame, as on iOS
+            rotate(movable.angle.toFloat(), Point(movable.box.midX.toFloat() * scaleX, movable.box.midY.toFloat() * scaleY)) {
+                drawRect(FRAME.copy(alpha = if (active) 1f else if (chosen.isNotEmpty()) 0.4f else 0.9f),
+                         topLeft = Point(movable.box.x.toFloat() * scaleX, movable.box.y.toFloat() * scaleY),
+                         size    = Extent(movable.box.width.toFloat() * scaleX, movable.box.height.toFloat() * scaleY),
+                         style   = Stroke((if (active) 2.5.dp else 1.5.dp).toPx(), pathEffect = if (active) null else dashed))
+            }
         }
         // Middle of the canvas cyan, edges of the safe zone blue, other items pink
         val zone: Box? = if (safeZone) format.safeWindow else null

@@ -64,6 +64,7 @@ object SettingsRepair {
         var look: JsonObject = source.withDefaults("mask" to BUILT_IN, "orientation" to JsonPrimitive("horizontal"))
             .upperField("sponsorID")
             .upperField("sponsor2ID")
+        look = migratedLook(look)
         (look["mask"] as? JsonObject)?.let { look = JsonObject(look + ("mask" to mask(it))) }
         (look["text"] as? JsonObject)?.let { text: JsonObject ->
             look = JsonObject(look + ("text" to text.withDefaults(

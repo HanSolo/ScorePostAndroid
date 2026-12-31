@@ -61,7 +61,7 @@ internal fun TeamChoice(title: String, teams: List<TeamEntry>, model: LibraryVie
                 TextButton(onClick = { open = false }) { Text("Cancel") }
                 OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Search") }, singleLine = true,
                                   keyboardOptions = KeyboardOptions(autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth())
-                if (teams.isEmpty()) Text("No teams yet. Import logos or add a team in the Library tab.")
+                if (teams.isEmpty()) Text("No teams yet. Import logos or add a team in the Library (⚙ Settings).")
                 LazyColumn(Modifier.weight(1f)) {
                     item { TextButton(onClick = { choose(null) }) { Text("No team") } }
                     items(found, key = { it.id }) { team: TeamEntry ->

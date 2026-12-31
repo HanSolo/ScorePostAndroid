@@ -11,6 +11,18 @@ Native Android version of ScorePost. Kotlin, Jetpack Compose, minSdk 29.
 2. Tests: `./gradlew :core:test`
 3. Run `app` on a device.
 
+## What's New (0.46)
+Follows the reworked iOS interface.
+- **Tilt** every text, logo, sponsor and score freely; the slider snaps to 90° and 45° steps.
+- **Glow and gradient** for texts and scores, glow for logos and sponsors.
+- **Align** texts left, center or right, **wrap** them into lines and set the box width.
+- **Borders** along the shape of logos and sponsors.
+- Tidier inspectors with folding groups.
+- The **Library** now opens from ⚙ Settings; the bottom tab bar is gone.
+- Undo, redo and compare sit in a small bar left of the panel handle.
+- **Saved looks and groups** belong to their league and are part of an export. Those saved before are taken over.
+- **Changed:** as on iOS, both scores share size, font, box on/off and border, and both team names share one style. The separate settings of 0.44 for these are no longer used.
+
 ## What's New (0.45)
 Brings the app closer to the iOS version.
 - **Library:** import several logos, sponsors, overlays, icons or fonts at once. Logos, sponsors, overlays and icons come from Photos or from Files.

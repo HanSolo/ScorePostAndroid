@@ -1,5 +1,6 @@
 package eu.hansolo.android.scorepost.core
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -22,39 +23,52 @@ class OwnScoreStyleTest {
         setPartLook("L", kind, side, field, value)
 
     @Test
-    fun oneSideOutlinedTheOtherFilledWithGlowAndItsOwnBorder() {
+    fun oneSideOutlinedTheOtherFilledWithGlow() {
         val styled: Library = library()
-            .setTextFlag("L", kind, "homeScoreOutlined", true)
-            .setTextString("L", kind, "awayScoreGlowHex", "#FF0000")
-            .part("awayScore", "border", JsonPrimitive(true))
-            .part("awayScore", "strokeHex", JsonPrimitive("#00FF00"))
-            .part("awayScore", "borderWidth", JsonPrimitive(2.0))
-            .part("homeScore", "border", JsonPrimitive(false))
+            .part("homeScore", "outlined", JsonPrimitive(true))
+            .part("awayScore", "glowHex", JsonPrimitive("#FF0000"))
         val (home: DrawItem.Label, away: DrawItem.Label) = scores(styled)
         assertEquals(true, home.hollow)
         assertNull(home.glow)
-        assertNull(home.outlineColor)
         assertEquals(false, away.hollow)
         assertNotNull(away.glow)
-        assertEquals("#00FF00", away.outlineColor)
-        assertEquals(2.0, away.outline / away.size / (home.outline / home.size), 1e-9)
     }
 
     @Test
-    fun aSizeChangesOnlyItsOwnSide() {
+    fun sizeFontBoxAndBorderAreSharedByBothScores() {
         val before: Pair<DrawItem.Label, DrawItem.Label> = scores(library())
-        val after: Pair<DrawItem.Label, DrawItem.Label> = scores(library().part("homeScore", "scale", JsonPrimitive(0.5)))
-        assertEquals(before.second.size, after.second.size, 1e-9)
-        assertEquals(true, after.first.size < before.first.size * 0.8)
+        // What Android 0.44 stored per side is kept in the data but no longer used
+        val after: Pair<DrawItem.Label, DrawItem.Label> = scores(library()
+            .part("homeScore", "scale", JsonPrimitive(0.5))
+            .part("homeScore", "border", JsonPrimitive(false))
+            .part("homeScore", "fontName", JsonPrimitive("Other")))
+        assertEquals(before, after)
     }
 
     @Test
     fun copyGivesBothTheSameStyle() {
-        val styled: Library = library().setTextFlag("L", kind, "homeScoreOutlined", true)
-            .part("homeScore", "scale", JsonPrimitive(0.5))
-        val (home: DrawItem.Label, away: DrawItem.Label) = scores(styled.copyScoreStyle("L", kind, true))
+        val styled: Library = library().part("homeScore", "outlined", JsonPrimitive(true))
+        val (_: DrawItem.Label, away: DrawItem.Label) = scores(styled.copyScoreStyle("L", kind, true))
         assertEquals(true, away.hollow)
-        assertEquals(home.size, away.size, 1e-9)
+    }
+
+    @Test
+    fun oldScoreFieldsMoveToThePartStyles() {
+        val old = JsonObject(mapOf(
+            "awayScoreGlowHex" to JsonPrimitive("#FF0000"), "scoreGlowSize" to JsonPrimitive(1.5),
+            "homeScoreFillHex" to JsonPrimitive("#00FF00"), "homeScoreOutlined" to JsonPrimitive(true),
+            "awayScoreGradient" to JsonPrimitive(true)
+        ))
+        val moved: Node = Node(migratedScoreStyles(old))
+        assertNull(moved.string("awayScoreGlowHex"))
+        assertNull(moved.double("scoreGlowSize"))
+        val away: Node = moved.child("parts").child("awayScore")
+        assertEquals("#FF0000", away.string("glowHex"))
+        assertEquals(1.5, away.double("glowSize")!!, 1e-9)
+        assertEquals(0.4, away.double("gradient")!!, 1e-9)
+        assertEquals("#00FF00", moved.child("parts").child("homeScore").string("fillHex"))
+        assertEquals(true, moved.child("parts").child("homeScore").bool("outlined"))
+        assertNull(migratedScoreStyles(moved.json!!))
     }
 
     @Test

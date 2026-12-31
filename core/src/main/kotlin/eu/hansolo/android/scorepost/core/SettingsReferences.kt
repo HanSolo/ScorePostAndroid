@@ -2,6 +2,7 @@ package eu.hansolo.android.scorepost.core
 
 import java.util.Base64
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 internal object SettingsReferences {
 
     fun remap(key: String, base64: String, ids: Map<String, String>): String {
+        if (ids.isNotEmpty() && key == SAVED_LOOKS) return savedLooks(base64, ids)
         if (ids.isEmpty() || (key != SettingsRepair.LOOKS && key != SettingsRepair.GAME_DAY_SETUPS)) return base64
         val original: JsonObject = try {
             Json.parseToJsonElement(Base64.getDecoder().decode(base64).decodeToString()) as JsonObject
@@ -18,6 +20,20 @@ internal object SettingsReferences {
         val change: (JsonObject) -> JsonObject = if (key == SettingsRepair.LOOKS) { look -> look(look, ids) }
                                                  else { setup -> setup(setup, ids) }
         val result = JsonObject(original.mapValues { (_, value) -> if (value is JsonObject) change(value) else value })
+        return if (result == original) base64
+               else Base64.getEncoder().encodeToString(result.toString().encodeToByteArray())
+    }
+
+    private fun savedLooks(base64: String, ids: Map<String, String>): String {
+        val original: JsonArray = try {
+            Json.parseToJsonElement(Base64.getDecoder().decode(base64).decodeToString()) as JsonArray
+        } catch (e: Exception) {
+            return base64
+        }
+        val result = JsonArray(original.map { entry ->
+            if (entry !is JsonObject) entry
+            else entry.child("look") { look(it, ids) }.child("setup") { setup(it, ids) }
+        })
         return if (result == original) base64
                else Base64.getEncoder().encodeToString(result.toString().encodeToByteArray())
     }

@@ -86,7 +86,7 @@ fun StylePanel(model: LibraryViewModel, library: Library, league: LeagueEntry, t
     val look: LookValues = lookValues(league, kind)
     val showLogos: Boolean = look.flag("showLogos") ?: true
 
-    Section("Looks", "style.looks") { Looks(model, library, league, kind) }
+    Section("Looks", "style.looks", open = false) { Looks(model, library, league, kind) }
     Section("Overlay and format", "style.overlay") { OverlayControls(model, library, league, target, format, editor) }
     Section("Arrangement", "style.arrangement") { ArrangementControls(model, library, league, kind) }
     if (kind != PostKind.PLAYER && showLogos) {
@@ -156,7 +156,7 @@ private fun Looks(model: LibraryViewModel, library: Library, league: LeagueEntry
         )
     }
     InfoNote("A saved look keeps colors, sizes, overlay and positions of this kind of post, but no texts, scores or " +
-             "photos. It stays on this device. \"Copy style\" puts the text colors, fonts, sizes, effects, overlay " +
+             "photos. It is part of an exported package. \"Copy style\" puts the text colors, fonts, sizes, effects, overlay " +
              "darkness and photo look on another kind of post.")
     if (kind == PostKind.GAME_DAY) {
         TextButton(onClick = { model.edit { it.resetDesign(league.id) } }) { Text("Back to plain design") }

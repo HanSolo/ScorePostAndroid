@@ -18,8 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.hansolo.android.scorepost.core.carriedOffsets
-import eu.hansolo.android.scorepost.core.toJsonText
-import eu.hansolo.android.scorepost.core.itemGroupsOf
+import eu.hansolo.android.scorepost.core.itemGroups
+import eu.hansolo.android.scorepost.core.setItemGroups
+import eu.hansolo.android.scorepost.core.flattened
 import eu.hansolo.android.scorepost.core.Selection
 import eu.hansolo.android.scorepost.core.ItemGroups
 import eu.hansolo.android.scorepost.core.CanvasFormat
@@ -110,7 +111,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     /* The selected item (its settings are shown) and the ones picked in addition */
     private var primary: String? by mutableStateOf<String?>(null)
     private var extra: Set<String> by mutableStateOf(emptySet<String>())
-    private var groupCache: Map<String, ItemGroups> by mutableStateOf(emptyMap<String, ItemGroups>())
     /** While on, a tap adds an item to the selection or takes it out. */
     var multiSelect: Boolean by mutableStateOf(false)
 
@@ -130,16 +130,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         extra = next.extra
     }
 
-    /** Groups are kept on this device, per league and kind of post. */
-    fun groups(league: String, kind: PostKind): ItemGroups {
-        val key = "groups.$league.${kind.key}"
-        return groupCache[key] ?: itemGroupsOf(preferences.getString(key, null))
-    }
+    /** Where the groups are kept: with the league, so they travel in a package. */
+    var groupSource: LibraryViewModel? = null
+
+    fun groups(league: String, kind: PostKind): ItemGroups = groupSource?.library?.itemGroups(league, kind).orEmpty()
 
     fun setGroups(league: String, kind: PostKind, groups: ItemGroups) {
-        val key = "groups.$league.${kind.key}"
-        preferences.edit().putString(key, groups.toJsonText()).apply()
-        groupCache = groupCache + (key to groups)
+        groupSource?.edit { it.setItemGroups(league, kind, groups) }
     }
     var saving: Boolean by mutableStateOf(false)
         private set
@@ -355,7 +352,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val fontFiles: List<String> = library.manifest.fonts.mapNotNull { library.fileName(it.file) }
         val fonts: Fonts = cachedFonts?.takeIf { it.first == fontFiles }?.second
             ?: Fonts.load(getApplication<Application>().assets, library, file).also { cachedFonts = Pair(fontFiles, it) }
-        val measurer = TextMeasurer { text, font, size -> fonts.paint(font, size).measureText(text).toDouble() }
+        val measurer: TextMeasurer = fonts.measurer()
         val post: Post = PostComposer.compose(
             PostRequest(library, league, target.kind, home, away, format) { name: String ->
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -364,7 +361,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }, measurer
         )
         // A turned text may carry an icon of its own
-        val flat: List<DrawItem> = post.items.flatMap { if (it is DrawItem.Turned) it.items else listOf(it) }
+        val flat: List<DrawItem> = post.items.flatMap { it.flattened() }
         val used: List<String> = flat.mapNotNull {
             when (it) {
                 is DrawItem.Overlay -> it.file
@@ -400,7 +397,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     /** The same scene with the layout of [library], reusing the loaded images. Cheap enough while dragging. */
     fun recompose(scene: Scene, library: Library, league: LeagueEntry, target: Target, home: Int, away: Int,
                   format: CanvasFormat): Scene {
-        val measurer = TextMeasurer { text, font, size -> scene.fonts.paint(font, size).measureText(text).toDouble() }
+        val measurer: TextMeasurer = scene.fonts.measurer()
         val current: LeagueEntry = library.manifest.leagues.find { it.id == league.id } ?: league
         val post: Post = PostComposer.compose(
             PostRequest(library, current, target.kind, home, away, format) { name: String ->

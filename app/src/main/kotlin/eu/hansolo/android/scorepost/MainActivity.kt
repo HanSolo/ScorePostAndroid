@@ -5,18 +5,18 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        editor.groupSource = library
         // Not again when the screen is only rebuilt
         if (savedInstanceState == null) open(intent)
         val preferences: SharedPreferences = getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -41,20 +42,19 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var showLibrary: Boolean by rememberSaveable { mutableStateOf(false) }
                 var showIntro: Boolean by rememberSaveable { mutableStateOf(!preferences.getBoolean("introSeen", false)) }
-                Scaffold(
-                    modifier  = Modifier.imePadding(),
-                    bottomBar = {
-                        NavigationBar {
-                            NavigationBarItem(selected = !showLibrary, onClick = { showLibrary = false },
-                                              icon = { Text("▣") }, label = { Text("Post") })
-                            NavigationBarItem(selected = showLibrary, onClick = { showLibrary = true },
-                                              icon = { Text("☰") }, label = { Text("Library") })
-                        }
-                    }
-                ) { insets ->
+                // The editor is the app; the Library opens from its Settings
+                Scaffold(modifier = Modifier.imePadding()) { insets ->
                     Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)) {
                         // The question how to import is asked on the library screen
-                        if (showLibrary || library.pendingImport != null) LibraryScreen(library, onShowIntro = { showIntro = true }) else EditorScreen(library, editor)
+                        if (showLibrary || library.pendingImport != null) {
+                            BackHandler { showLibrary = false }
+                            Column(Modifier.fillMaxSize()) {
+                                TextButton(onClick = { showLibrary = false }) { Text("‹ Done") }
+                                Box(Modifier.weight(1f)) { LibraryScreen(library, onShowIntro = { showIntro = true }) }
+                            }
+                        } else {
+                            EditorScreen(library, editor, onOpenLibrary = { showLibrary = true })
+                        }
                     }
                 }
                 if (showIntro) {

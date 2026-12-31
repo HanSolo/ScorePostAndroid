@@ -25,8 +25,12 @@ import eu.hansolo.android.scorepost.core.StyleSnapshot
 import eu.hansolo.android.scorepost.core.captureLook
 import eu.hansolo.android.scorepost.core.restoreStyle
 import eu.hansolo.android.scorepost.core.savedLooksOf
+import eu.hansolo.android.scorepost.core.savedLooks
+import eu.hansolo.android.scorepost.core.setSavedLooks
+import eu.hansolo.android.scorepost.core.itemGroups
+import eu.hansolo.android.scorepost.core.setItemGroups
+import eu.hansolo.android.scorepost.core.itemGroupsOf
 import eu.hansolo.android.scorepost.core.styleSnapshot
-import eu.hansolo.android.scorepost.core.toJsonText
 import eu.hansolo.android.scorepost.core.addSponsor
 import eu.hansolo.android.scorepost.core.ImportResult
 import eu.hansolo.android.scorepost.core.Orientation
@@ -71,11 +75,40 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             try {
-                library = withContext(Dispatchers.IO) { store.load() }
+                library = withContext(Dispatchers.IO) { adoptDeviceSettings(store.load()) }
             } catch (e: Exception) {
                 message = "The stored library cannot be read: ${e.message}"
             }
         }
+    }
+
+    /**
+     * Before 0.46 saved looks and item groups were kept on this device only. They are now settings of their league,
+     * as on iOS, so they travel in a package.
+     */
+    private fun adoptDeviceSettings(loaded: Library): Library {
+        val editor: SharedPreferences = getApplication<Application>().getSharedPreferences("editor", Context.MODE_PRIVATE)
+        val moved: MutableList<Pair<SharedPreferences, String>> = mutableListOf()
+        var result: Library = loaded
+        loaded.manifest.leagues.forEach { league ->
+            val looksKey = "savedLooks.${league.id}"
+            preferences.getString(looksKey, null)?.let { text: String ->
+                if (result.savedLooks(league.id).isEmpty()) result = result.setSavedLooks(league.id, savedLooksOf(text))
+                moved.add(preferences to looksKey)
+            }
+            PostKind.entries.forEach { kind: PostKind ->
+                val groupKey = "groups.${league.id}.${kind.key}"
+                editor.getString(groupKey, null)?.let { text: String ->
+                    if (result.itemGroups(league.id, kind).isEmpty()) result = result.setItemGroups(league.id, kind, itemGroupsOf(text))
+                    moved.add(editor to groupKey)
+                }
+            }
+        }
+        if (moved.isNotEmpty()) {
+            store.save(result)
+            moved.forEach { (place: SharedPreferences, key: String) -> place.edit().remove(key).apply() }
+        }
+        return result
     }
 
     fun logoFile(name: String): File = store.file(name)
@@ -98,7 +131,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         File(getApplication<Application>().filesDir, "photos").listFiles()
             ?.filter { it.name.startsWith("$id.") }
             ?.forEach { it.delete() }
-        preferences.edit().remove("savedLooks.$id").apply()
         change { it.deleteLeague(id) }
     }
 
@@ -205,7 +237,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private val history = StyleHistory()
     private var historyVersion: Int by mutableStateOf(0)
-    private var looksVersion: Int by mutableStateOf(0)
 
     /** Counts up with every undo, redo and import, so text fields take over the stored texts. */
     var restores: Int by mutableStateOf(0)
@@ -244,22 +275,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /* Saved looks stay on this device, as on iOS */
+    /* Saved looks belong to their league and travel in a package */
 
-    fun savedLooks(leagueId: String): List<SavedLook> =
-        if (looksVersion < 0) emptyList() else savedLooksOf(preferences.getString("savedLooks.$leagueId", null))
-
-    private fun storeLooks(leagueId: String, looks: List<SavedLook>) {
-        preferences.edit().putString("savedLooks.$leagueId", looks.toJsonText()).apply()
-        looksVersion++
-    }
+    fun savedLooks(leagueId: String): List<SavedLook> = library?.savedLooks(leagueId).orEmpty()
 
     fun saveLook(leagueId: String, kind: PostKind, name: String) {
-        val entry: SavedLook = library?.captureLook(leagueId, kind, name, UUID.randomUUID().toString()) ?: return
-        storeLooks(leagueId, savedLooks(leagueId) + entry)
+        val id: String = UUID.randomUUID().toString().uppercase()
+        change { current: Library ->
+            val entry: SavedLook = current.captureLook(leagueId, kind, name, id) ?: return@change current
+            current.setSavedLooks(leagueId, current.savedLooks(leagueId) + entry)
+        }
     }
 
-    fun deleteLook(leagueId: String, id: String) = storeLooks(leagueId, savedLooks(leagueId).filterNot { it.id == id })
+    fun deleteLook(leagueId: String, id: String) = change { current: Library ->
+        current.setSavedLooks(leagueId, current.savedLooks(leagueId).filterNot { it.id == id })
+    }
 
     /** An overlay being imported ([data] set) or edited. */
     var overlayDraft: OverlayDraft? by mutableStateOf<OverlayDraft?>(null)

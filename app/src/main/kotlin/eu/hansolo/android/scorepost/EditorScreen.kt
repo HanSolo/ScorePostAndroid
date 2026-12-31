@@ -38,6 +38,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,11 +75,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun EditorScreen(library: LibraryViewModel, editor: EditorViewModel) {
+fun EditorScreen(library: LibraryViewModel, editor: EditorViewModel, onOpenLibrary: () -> Unit) {
     val content: Library? = library.library
     val league: LeagueEntry? = library.activeLeague
     if (content == null || league == null) {
-        Text("Import a package or create a league in the Library tab first.", Modifier.padding(16.dp))
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Import a package or create a league in the Library first.")
+            Button(onClick = onOpenLibrary) { Text("Open Library") }
+        }
         return
     }
     val target = Target(league.id, editor.kind, league.homeTeam)
@@ -134,7 +138,7 @@ fun EditorScreen(library: LibraryViewModel, editor: EditorViewModel) {
         if (editor.selected != null && panel == "Style") chosenPanel = "Elements"
     }
     var settings: Boolean by rememberSaveable { mutableStateOf(false) }
-    if (settings) SettingsDialog(editor, scene?.post?.format) { settings = false }
+    if (settings) SettingsDialog(editor, scene?.post?.format, onOpenLibrary = { settings = false; onOpenLibrary() }) { settings = false }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -162,14 +166,13 @@ fun EditorScreen(library: LibraryViewModel, editor: EditorViewModel) {
                 if (!moving) MoveHint(editor.moveHint)
             }
         }
-        if (editor.designMode) EditBar(library, league, editor)
         if (moving) scene?.let { SelectionBar(it, target, library, content, league, editor) }
         editor.photoNote(target)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
         }
         editor.status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
-        PanelGrip(editor)
+        PanelGrip(library, league, editor)
         // A fixed height, so the preview does not jump when the panel changes
         val tablet: Boolean = LocalConfiguration.current.smallestScreenWidthDp >= 600
         val heights: List<Int> = if (tablet) listOf(220, 380, 540) else listOf(220, 300, 380)
@@ -211,11 +214,14 @@ fun EditorScreen(library: LibraryViewModel, editor: EditorViewModel) {
     }
 }
 
-/** The handle above the panel: drag to change the height. A tap does nothing, quick taps on the arrows hit it. */
+/**
+ * The handle above the panel: drag to change the height. A tap does nothing, quick taps on the arrows hit it.
+ * In Design mode undo, redo and compare sit left of it, where they cover nothing of the preview.
+ */
 @Composable
-private fun PanelGrip(editor: EditorViewModel) {
+private fun PanelGrip(library: LibraryViewModel, league: LeagueEntry, editor: EditorViewModel) {
     Box(
-        Modifier.fillMaxWidth().height(20.dp)
+        Modifier.fillMaxWidth().height(if (editor.designMode) 40.dp else 20.dp)
             .semantics {
                 contentDescription = "Panel size"
                 customActions = listOf(
@@ -235,17 +241,21 @@ private fun PanelGrip(editor: EditorViewModel) {
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.size(40.dp, 4.dp).background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
+        if (editor.designMode) Box(Modifier.align(Alignment.CenterStart)) { EditBar(library, league, editor) }
     }
 }
 
 /** Settings that are not about one post: safe zone and the file format of the export. */
 @Composable
-private fun SettingsDialog(editor: EditorViewModel, format: CanvasFormat?, onClose: () -> Unit) {
+private fun SettingsDialog(editor: EditorViewModel, format: CanvasFormat?, onOpenLibrary: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title            = { Text("Settings") },
         text             = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenLibrary) { Text("Library: teams, logos, sponsors, overlays and fonts") }
+                Text("Import logos, overlays, icons and fonts, and move a setup to another device.",
+                     style = MaterialTheme.typography.bodySmall)
                 Toggle("Instagram safe zone", editor.safeZone) { editor.chooseSafeZone(it) }
                 if (editor.safeZone && format == CanvasFormat.PORTRAIT_3X4) {
                     Text("Nothing is cut off at 3:4.", style = MaterialTheme.typography.bodySmall)
@@ -258,30 +268,33 @@ private fun SettingsDialog(editor: EditorViewModel, format: CanvasFormat?, onClo
     )
 }
 
-/** Undo, redo and "hold to compare", which shows the photo alone while the finger stays on it. */
+/** Undo, redo and "hold to compare", which shows the photo alone while the finger stays on the eye. */
 @Composable
 private fun EditBar(library: LibraryViewModel, league: LeagueEntry, editor: EditorViewModel) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp)),
+        verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { library.undo(league.id) }, enabled = library.canUndo(league.id),
-                   modifier = Modifier.semantics { contentDescription = "Undo" }) { Text("↶ Undo") }
+                   modifier = Modifier.size(40.dp).semantics { contentDescription = "Undo" },
+                   contentPadding = PaddingValues(0.dp)) { Text("↶", style = MaterialTheme.typography.titleLarge) }
         TextButton(onClick = { library.redo(league.id) }, enabled = library.canRedo(league.id),
-                   modifier = Modifier.semantics { contentDescription = "Redo" }) { Text("↷ Redo") }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            Text(if (editor.comparing) "Original" else "Hold to compare",
-                 style = MaterialTheme.typography.labelLarge,
-                 modifier = Modifier
-                     .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
-                     .pointerInput(Unit) {
-                         detectTapGestures(onPress = {
-                             editor.comparing = true
-                             try {
-                                 tryAwaitRelease()
-                             } finally {
-                                 editor.comparing = false
-                             }
-                         })
-                     }
-                     .padding(horizontal = 12.dp, vertical = 8.dp))
+                   modifier = Modifier.size(40.dp).semantics { contentDescription = "Redo" },
+                   contentPadding = PaddingValues(0.dp)) { Text("↷", style = MaterialTheme.typography.titleLarge) }
+        Box(Modifier.size(40.dp)
+                .background(if (editor.comparing) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                            else Color.Transparent, RoundedCornerShape(20.dp))
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        editor.comparing = true
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            editor.comparing = false
+                        }
+                    })
+                }
+                .semantics { contentDescription = "Hold to compare with the original photo" },
+            contentAlignment = Alignment.Center) {
+            Text("◉", style = MaterialTheme.typography.titleMedium)
         }
     }
 }

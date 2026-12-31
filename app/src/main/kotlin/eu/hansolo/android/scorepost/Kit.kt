@@ -227,6 +227,33 @@ private fun NumberField(number: Int, negative: Boolean, description: String, onF
     )
 }
 
+/**
+ * A rotation from -180 to 180 degrees. It snaps firmly to 0, 90, 180 and 270 and lightly to the 45 degree steps.
+ */
+@Composable
+internal fun AngleSetting(label: String, value: Double, onChange: (Double) -> Unit) {
+    var position: Float by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    fun snapped(raw: Float): Double {
+        val whole: Double = raw.roundToInt().toDouble()
+        val quarter: Double = (whole / 90).roundToInt() * 90.0
+        val eighth: Double = (whole / 45).roundToInt() * 45.0
+        return when {
+            abs(whole - quarter) <= 6 -> quarter
+            abs(whole - eighth) <= 2  -> eighth
+            else                      -> whole
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ResetLabel(label, abs(value) >= 0.5) { position = 0f; onChange(0.0) }
+        Slider(value = position, valueRange = -180f..180f, modifier = Modifier.weight(1f),
+               onValueChange = { position = snapped(it).toFloat() },
+               onValueChangeFinished = { onChange(position.toDouble()) })
+        Text("${position.roundToInt()}\u00B0", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { position = 0f; onChange(0.0) }, enabled = abs(value) >= 0.5,
+                   modifier = Modifier.semantics { contentDescription = "Reset $label" }) { Text("↺") }
+    }
+}
+
 /** [value] null = not set; [fallback] says what applies then. */
 @Composable
 internal fun ColorSetting(label: String, value: String?, fallback: String, onChange: (String?) -> Unit) {

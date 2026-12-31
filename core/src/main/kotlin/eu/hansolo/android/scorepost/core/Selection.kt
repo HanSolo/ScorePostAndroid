@@ -18,38 +18,49 @@ data class Selection(val primary: String? = null, val extra: Set<String> = empty
     /** Everything that is selected: the picked items and their groups, as far as they are on the post. */
     fun effective(groups: ItemGroups, existing: Collection<String>): Set<String> {
         val chosen: Set<String> = extra + listOfNotNull(primary)
-        return chosen.flatMapTo(mutableSetOf()) { groups.membersOf(it) }.filterTo(mutableSetOf()) { it in existing }
+        val wanted: Set<String> = chosen.flatMapTo(mutableSetOf()) { groups.membersOf(it) }
+        return existing.filterTo(mutableSetOf()) { groupName(it) in wanted }
     }
 
     /** Adds the item with its group, or takes both out again. */
     fun toggled(name: String, groups: ItemGroups): Selection {
         val members: Set<String> = groups.membersOf(name)
         val picked: Set<String> = extra + listOfNotNull(primary)
-        val next: Set<String> = if (picked.any { it in members }) picked - members else picked + members
+        val next: Set<String> = if (picked.any { groupName(it) in members }) picked.filterNot { groupName(it) in members }.toSet()
+                                else picked + name
         val first: String? = if (name in next) name else next.minOrNull()
         return Selection(first, next - listOfNotNull(first).toSet())
     }
 }
 
-/** The item itself, or all items of its group. */
-fun ItemGroups.membersOf(name: String): Set<String> = find { name in it }?.toSet() ?: setOf(name)
+/** The names (see [groupName]) of the item itself, or of all items of its group. */
+fun ItemGroups.membersOf(name: String): Set<String> =
+    find { groupName(name) in it }?.toSet() ?: setOf(groupName(name))
 
 /** [names] become one group; groups that are left with less than two items are dropped. */
-fun ItemGroups.grouped(names: Set<String>): ItemGroups =
-    if (names.size < 2) this
-    else map { group -> group.filter { it !in names } }.filter { it.size > 1 } + listOf(names.sorted())
+fun ItemGroups.grouped(names: Set<String>): ItemGroups {
+    val added: Set<String> = names.map { groupName(it) }.toSet()
+    return if (added.size < 2) this
+    else map { group -> group.filter { it !in added } }.filter { it.size > 1 } + listOf(added.sorted())
+}
 
 /** Dissolves every group that holds one of [names]. */
-fun ItemGroups.ungrouped(names: Set<String>): ItemGroups = filter { group -> group.none { it in names } }
+fun ItemGroups.ungrouped(names: Set<String>): ItemGroups {
+    val gone: Set<String> = names.map { groupName(it) }.toSet()
+    return filter { group -> group.none { it in gone } }
+}
 
-fun ItemGroups.isGroup(names: Set<String>): Boolean = names.size > 1 && any { it.toSet() == names }
+fun ItemGroups.isGroup(names: Set<String>): Boolean {
+    val wanted: Set<String> = names.map { groupName(it) }.toSet()
+    return wanted.size > 1 && any { it.toSet() == wanted }
+}
 
 fun ItemGroups.toJsonText(): String =
     JsonArray(map { group -> JsonArray(group.map { JsonPrimitive(it) }) }).toString()
 
 fun itemGroupsOf(text: String?): ItemGroups = try {
     (Json.parseToJsonElement(text ?: "[]") as JsonArray)
-        .map { group -> (group as JsonArray).map { (it as JsonPrimitive).content } }
+        .map { group -> (group as JsonArray).map { groupName((it as JsonPrimitive).content) } }
         .filter { it.size > 1 }
 } catch (e: Exception) {
     emptyList()

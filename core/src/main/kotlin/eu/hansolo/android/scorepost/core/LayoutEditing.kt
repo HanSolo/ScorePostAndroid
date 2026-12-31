@@ -21,7 +21,7 @@ data class LayoutSettings(
 )
 
 fun Library.layoutSettings(league: LeagueEntry, kind: PostKind): LayoutSettings {
-    val look: Node = Node.ofSetting(league.settings[SettingsRepair.LOOKS]).child(kind.key)
+    val look: Node = lookNode(league, kind)
     val overlay: OverlayEntry? = PostComposer.overlay(this, league, kind)
     val orientation: Orientation = Orientation.of(overlay?.orientation ?: look.string("orientation"))
         ?: if (kind == PostKind.PLAYER) Orientation.VERTICAL_LEFT else Orientation.HORIZONTAL
@@ -40,7 +40,12 @@ internal fun decodeLooks(league: LeagueEntry): JsonObject = try {
         ?.let { Json.parseToJsonElement(Base64.getDecoder().decode(it).decodeToString()) as? JsonObject }
 } catch (e: Exception) {
     null
+}?.let { looks: JsonObject ->
+    JsonObject(looks.mapValues { (_, value) -> if (value is JsonObject) migratedLook(value) else value })
 } ?: JsonObject(emptyMap())
+
+/** The stored look of one kind of post, with old score styles moved. */
+internal fun lookNode(league: LeagueEntry, kind: PostKind): Node = Node(decodeLooks(league)[kind.key] as? JsonObject)
 
 internal fun LeagueEntry.withLooks(looks: JsonObject): LeagueEntry {
     // Without this, the repair would fill in "horizontal" and the first edit of a player post would rearrange it
@@ -155,7 +160,7 @@ class LookValues internal constructor(private val node: Node) {
 }
 
 fun lookValues(league: LeagueEntry, kind: PostKind): LookValues =
-    LookValues(Node.ofSetting(league.settings[SettingsRepair.LOOKS]).child(kind.key))
+    LookValues(lookNode(league, kind))
 
 /** Fields of the look itself (logos, separator, sponsors). A null value restores the default. */
 fun Library.setLookString(leagueId: String, kind: PostKind, key: String, value: String?): Library {
@@ -241,16 +246,12 @@ fun Library.setTextPart(leagueId: String, kind: PostKind, part: String, field: S
 fun Library.copyScoreStyle(leagueId: String, kind: PostKind, fromHome: Boolean): Library {
     val league: LeagueEntry = manifest.leagues.find { it.id == leagueId } ?: return this
     val text: JsonObject = (decodeLooks(league)[kind.key] as? JsonObject)?.get("text") as? JsonObject ?: return this
-    val from: String = if (fromHome) "home" else "away"
-    val to: String = if (fromHome) "away" else "home"
-    var next: Library = this
-    listOf("ScoreFillHex", "ScoreOutlined", "ScoreGradient", "ScoreGlowHex", "ScoreBoxHex").forEach { key: String ->
-        next = next.editText(leagueId, kind, "$to$key", text["$from$key"])
-    }
     val parts: MutableMap<String, JsonElement> = (text["parts"] as? JsonObject).orEmpty().toMutableMap()
-    val source: JsonElement? = parts["${from}Score"]
-    if (source == null) parts.remove("${to}Score") else parts["${to}Score"] = source
-    return next.editText(leagueId, kind, "parts", if (parts.isEmpty()) null else JsonObject(parts))
+    val from: String = if (fromHome) "homeScore" else "awayScore"
+    val to: String = if (fromHome) "awayScore" else "homeScore"
+    val source: JsonElement? = parts[from]
+    if (source == null) parts.remove(to) else parts[to] = source
+    return editText(leagueId, kind, "parts", if (parts.isEmpty()) null else JsonObject(parts))
 }
 
 fun Library.setPlayerPart(leagueId: String, part: String, field: String, value: JsonPrimitive?): Library =

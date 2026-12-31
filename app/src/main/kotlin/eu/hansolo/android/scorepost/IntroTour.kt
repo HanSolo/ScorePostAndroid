@@ -20,7 +20,7 @@ import androidx.compose.ui.window.DialogProperties
 
 private val STEPS: List<Pair<String, String>> = listOf(
     "1. Add your teams" to
-        "In the Library tab, import the team logos (from Photos or Files). Sponsors, overlays and icons live there too.",
+        "In the Library (⚙ Settings), import the team logos (from Photos or Files). Sponsors, overlays and icons live there too.",
     "2. Photo, teams and score" to
         "In Quick mode, choose a photo (also RAW from your camera folder), pick the two teams in Match and type the " +
         "score. Drag the preview to move the photo, pinch to zoom.",
@@ -47,7 +47,7 @@ fun IntroTour(onDone: () -> Unit) {
                             Text(text, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
-                    Text("You can open this tour again in the Library tab under About.", style = MaterialTheme.typography.bodySmall)
+                    Text("You can open this tour again in the Library (⚙ Settings) under About.", style = MaterialTheme.typography.bodySmall)
                 }
                 Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Got it") }
             }

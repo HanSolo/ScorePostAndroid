@@ -239,14 +239,14 @@ class ParityTest {
     @Test
     fun eachScoreCanHaveAGradient() {
         val lib: Library = library().setTextString("L", PostKind.FINAL, "scoreFillHex", "#804020")
-            .setTextFlag("L", PostKind.FINAL, "awayScoreGradient", true)
-        fun gradients(value: Library): List<DrawItem.Shade> =
-            value.compose(PostKind.FINAL).items.filterIsInstance<DrawItem.Label>().mapNotNull { it.shade }
+            .setPartLook("L", PostKind.FINAL, "awayScore", "gradient", JsonPrimitive(0.4))
+        fun gradients(value: Library): List<DrawItem.Shade> = value.compose(PostKind.FINAL).items.flatMap { it.flattened() }
+            .filterIsInstance<DrawItem.Label>().mapNotNull { it.shade }
         assertEquals(DrawItem.Shade("#B38C79", "#4D2613"), gradients(lib).single())
-        val strong: Library = lib.setTextNumber("L", PostKind.FINAL, "scoreGradientAmount", 0.8)
+        val strong: Library = lib.setPartLook("L", PostKind.FINAL, "awayScore", "gradient", JsonPrimitive(0.8))
         assertEquals(DrawItem.Shade("#E6D9D2", "#1A0D06"), gradients(strong).single())
         // Outline-only digits have no fill
-        assertEquals(0, gradients(lib.setTextFlag("L", PostKind.FINAL, "awayScoreOutlined", true)).size)
+        assertEquals(0, gradients(lib.setPartLook("L", PostKind.FINAL, "awayScore", "outlined", JsonPrimitive(true))).size)
     }
 
     @Test

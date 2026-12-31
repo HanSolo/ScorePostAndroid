@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import eu.hansolo.android.scorepost.core.FontName
 import eu.hansolo.android.scorepost.core.Library
+import eu.hansolo.android.scorepost.core.TextMeasurer
 import java.io.File
 
 /** Fonts by PostScript name: the bundled ones plus those of the library. Empty or unknown = system style. */
@@ -16,6 +17,13 @@ class Fonts(private val byName: Map<String, Typeface>) {
     fun paint(name: String, size: Double): Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
         typeface = byName[name] ?: SYSTEM
         textSize = size.toFloat()
+    }
+
+    /** Widths and line heights as the renderer draws them. */
+    fun measurer(): TextMeasurer = object : TextMeasurer {
+        override fun width(text: String, font: String, size: Double): Double = paint(font, size).measureText(text).toDouble()
+        override fun lineHeight(font: String, size: Double): Double =
+            paint(font, size).fontMetrics.run { (descent - ascent).toDouble() }
     }
 
     companion object {

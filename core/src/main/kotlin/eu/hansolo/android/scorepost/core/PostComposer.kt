@@ -6,6 +6,9 @@ import kotlin.math.min
 /** Measures a line of text without outline. [font] is a PostScript name, empty = system style. */
 fun interface TextMeasurer {
     fun width(text: String, font: String, size: Double): Double
+
+    /** Height of one line of a wrapped text. */
+    fun lineHeight(font: String, size: Double): Double = size * 1.19
 }
 
 /** Everything drawn on top of the photo, bottom to top. File names are those of the library. */
@@ -17,7 +20,9 @@ sealed interface DrawItem {
     data class Overlay(val file: String) : DrawItem
     data class Fill(val box: Box, val color: String) : DrawItem
     /** An image fitted into the box, aspect ratio kept. */
-    data class Picture(val box: Box, val file: String) : DrawItem
+    data class Picture(val box: Box, val file: String, val glow: Glow? = null,
+                       /** A line of [borderRadius] pixels along the shape of the image. */
+                       val borderColor: String? = null, val borderRadius: Double = 0.0) : DrawItem
     /** One line, centered in the box. [outline] is the radius around the glyphs, [hollow] = outline only. */
     data class Label(val box: Box, val text: String, val font: String, val size: Double, val color: String,
                      val outlineColor: String?, val outline: Double, val hollow: Boolean,
@@ -27,7 +32,10 @@ sealed interface DrawItem {
                      /** Vertical gradient in the fill from the top of the digits to the baseline. null = plain. */
                      val shade: Shade? = null,
                      /** The text also shrinks until its line fits the height of the box (as on iOS, not for scores). */
-                     val fitHeight: Boolean = false) : DrawItem
+                     val fitHeight: Boolean = false,
+                     val align: Align = Align.CENTER) : DrawItem
+    /** Items drawn rotated by [degrees] clockwise around [x], [y]. */
+    data class Tilted(val x: Double, val y: Double, val degrees: Double, val items: List<DrawItem>) : DrawItem
     /** Light at the top, [Label.color] in the middle, dark at the bottom; [light] and [dark] are "#RRGGBB". */
     data class Shade(val light: String, val dark: String) {
         companion object {
@@ -55,9 +63,10 @@ sealed interface DrawItem {
     data class Turned(val x: Double, val y: Double, val turns: Int, val items: List<DrawItem>) : DrawItem
     /** The shape behind a Game Day text: a parallelogram ([slant] pixels) or a pill. */
     data class Plate(val box: Box, val color: String, val alpha: Double, val slant: Double, val pill: Boolean,
-                     val border: String?, val borderWidth: Double, val shadow: Double) : DrawItem
+                     val border: String?, val borderWidth: Double, val shadow: Double, val glow: Glow? = null) : DrawItem
     /** A built-in symbol ([name], see IconArt) or an own image ([file]), tinted unless [original]. */
-    data class Icon(val box: Box, val name: String, val color: String, val file: String?, val original: Boolean) : DrawItem
+    data class Icon(val box: Box, val name: String, val color: String, val file: String?, val original: Boolean,
+                    val glow: Glow? = null) : DrawItem
 }
 
 data class SponsorImage(val file: String, val aspect: Double)
@@ -249,17 +258,16 @@ object PostComposer {
         val scoreScale: Double = text.double("scoreScale") ?: 1.0
         // Each score has its own settings in "parts"; what is not set there comes from the shared settings
         fun side(home: Boolean): Node = text.child("parts").child(if (home) "homeScore" else "awayScore")
-        fun boxed(home: Boolean): Boolean = player == null && (side(home).bool("box") ?: (text.bool("scoreBox") == true))
-        val hasScoreBox: Boolean = boxed(true) || boxed(false)
+        // Size, font, box and border are shared by both scores; color, outline, tilt, glow and gradient are not
+        val boxed: Boolean = player == null && text.bool("scoreBox") == true
+        val hasScoreBox: Boolean = boxed
 
         /* The player post has its own font, size and outline for each part */
         fun part(slot: SlotKind): Node = text.child("parts").child(partKey(slot))
         slots = slots.map { slot ->
             when (slot.kind) {
                 SlotKind.HOME_SCORE, SlotKind.AWAY_SCORE -> {
-                    val home: Boolean = slot.kind == SlotKind.HOME_SCORE
-                    slot.copy(fontScale = slot.fontScale * (side(home).double("scale") ?: scoreScale) *
-                                          if (boxed(home)) BOX_FONT else 1.0)
+                    slot.copy(fontScale = slot.fontScale * scoreScale * if (boxed) BOX_FONT else 1.0)
                 }
                 SlotKind.VERSUS -> slot.copy(fontScale = slot.fontScale * (text.double("vsScale") ?: 1.0))
                 SlotKind.TITLE -> {
@@ -305,21 +313,16 @@ object PostComposer {
         val scores: List<String> = listOf(request.homeScore.toString(), request.awayScore.toString())
         // Width of borders and of outlined letters: an own multiple of a part, else the shared one
         val sharedBorder: Double = text.double("borderWidth") ?: 1.0
-        fun scoreFontOf(home: Boolean): String = side(home).string("fontName") ?: scoreFont
-        fun scoreHollow(home: Boolean): Boolean =
-            !boxed(home) && text.bool(if (home) "homeScoreOutlined" else "awayScoreOutlined") == true
-        fun scoreEdge(home: Boolean): String? = if (boxed(home)) null else
-            borderColor(stroke, side(home).bool("border"), side(home).string("strokeHex"), sharedStroke)
-        fun scoreBorder(home: Boolean): Double = side(home).double("borderWidth") ?: sharedBorder
+        fun scoreHollow(home: Boolean): Boolean = !boxed && side(home).bool("outlined") == true
+        val scoreEdge: String? = if (boxed) null else stroke
         // The width at which both numbers fit on both sides; each side then has its own wanted size
         var fitting: Double = Double.MAX_VALUE
         for (slot in scoreSlots) {
-            val home: Boolean = slot.kind == SlotKind.HOME_SCORE
-            val drawn: Boolean = scoreEdge(home) != null || scoreHollow(home)
+            val drawn: Boolean = scoreEdge != null || scoreHollow(slot.kind == SlotKind.HOME_SCORE)
             for (score in scores) {
-                val perPoint: Double = measurer.width(score, scoreFontOf(home), 100.0) / 100 +
-                    2 * OUTLINE * if (drawn) scoreBorder(home) else 1.0
-                val width: Double = slot.box.width * if (boxed(home)) BOX_WIDTH else 1.0
+                val perPoint: Double = measurer.width(score, scoreFont, 100.0) / 100 +
+                    2 * OUTLINE * if (drawn) sharedBorder else 1.0
+                val width: Double = slot.box.width * if (boxed) BOX_WIDTH else 1.0
                 fitting = min(fitting, width / perPoint * 0.97)
             }
         }
@@ -384,11 +387,21 @@ object PostComposer {
             library, textFont, measurer) { text.child("parts").child(TeamName.standInKey(it)).string("fontName") ?: textFont }
 
         fun logoOrName(slot: Slot, team: String?) {
-            teamLogo(team)?.let { items.add(DrawItem.Picture(slot.box, it)) }
+            val look1: Node = own(slot.kind)
+            val fx: Effects = Effects.of(look1)
+            val element: MutableList<DrawItem> = mutableListOf()
+            teamLogo(team)?.let { element.add(imageItem(slot.box, it, look1)) }
             names[slot.kind]?.let { name: FittedName ->
-                items.addAll(TeamName.standInLabels(name, text.child("parts").child(TeamName.standInKey(slot.kind)),
-                                                    textFont, fill, stroke, sharedStroke))
+                element.addAll(TeamName.standInLabels(name, text.child("parts").child(TeamName.standInKey(slot.kind)),
+                                                      textFont, fill, stroke, sharedStroke)
+                    .map { it.copy(glow = fx.glow(min(slot.box.width, slot.box.height) * 0.05)) })
             }
+            items.addAll(element.tilted(slot.box, fx.angle))
+        }
+
+        fun sponsorItem(slot: Slot, file: String) {
+            val look1: Node = own(slot.kind)
+            items.addAll(listOf(imageItem(slot.box, file, look1)).tilted(slot.box, Effects.of(look1).angle))
         }
 
         fun ink(slot: SlotKind): String = own(slot).string("fillHex") ?: fill
@@ -414,44 +427,36 @@ object PostComposer {
                 if (wanted > 0) shrunk(string(slot.kind), fontOf(slot.kind), wanted, slot.box.width) / wanted else 1.0
             } ?: 1.0
 
+        // Frames changed by a box width or by wrapping; they are what is touched and moved
+        val frames: MutableMap<SlotKind, Box> = mutableMapOf()
         for (slot in slots) {
             when (slot.kind) {
                 SlotKind.HOME_LOGO -> logoOrName(slot, league.homeTeam)
                 SlotKind.AWAY_LOGO -> logoOrName(slot, league.awayTeam)
-                SlotKind.SPONSOR -> first?.let { items.add(DrawItem.Picture(slot.box, it.second)) }
-                SlotKind.SPONSOR2 -> second?.let { items.add(DrawItem.Picture(slot.box, it.second)) }
+                SlotKind.SPONSOR -> first?.let { sponsorItem(slot, it.second) }
+                SlotKind.SPONSOR2 -> second?.let { sponsorItem(slot, it.second) }
                 SlotKind.SEPARATOR -> items.add(DrawItem.Fill(slot.box, fill))
                 SlotKind.HOME_SCORE, SlotKind.AWAY_SCORE -> {
                     val home: Boolean = slot.kind == SlotKind.HOME_SCORE
-                    val own: Node = side(home)
+                    val look1: Node = side(home)
+                    val fx: Effects = Effects.of(look1)
                     val size: Double = scoreSizes.getValue(slot.kind)
-                    val font: String = scoreFontOf(home)
                     val value: String = scores[if (home) 0 else 1]
-                    val color: String = text.string(if (home) "homeScoreFillHex" else "awayScoreFillHex")
-                        ?: text.string("scoreFillHex") ?: fill
+                    val color: String = look1.string("fillHex") ?: text.string("scoreFillHex") ?: fill
                     val hollow: Boolean = scoreHollow(home)
-                    if (boxed(home)) {
-                        val boxColor: String = text.string(if (home) "homeScoreBoxHex" else "awayScoreBoxHex")
-                            ?: text.string("scoreBoxHex") ?: "#FFE600"
-                        // Boxes are as wide as the wider number, so two equal styles give two equal boxes
-                        val widest: Double = scores.maxOf { measurer.width(it, font, size) }
+                    val element: MutableList<DrawItem> = mutableListOf()
+                    if (boxed) {
+                        val boxColor: String = look1.string("boxHex") ?: text.string("scoreBoxHex") ?: "#FFE600"
+                        val widest: Double = scores.maxOf { measurer.width(it, scoreFont, size) }
                         val width: Double = min(widest + size * BOX_PADDING, slot.box.width)
                         val height: Double = min(size * BOX_HEIGHT, slot.box.height)
-                        items.add(DrawItem.Fill(Box(slot.box.midX - width / 2, slot.box.midY - height / 2, width, height), boxColor))
+                        element.add(DrawItem.Fill(Box(slot.box.midX - width / 2, slot.box.midY - height / 2, width, height), boxColor))
                     }
-                    val outlineColor: String? = scoreEdge(home)
-                    val glow: DrawItem.Glow? = text.string(if (home) "homeScoreGlowHex" else "awayScoreGlowHex")?.let { hex ->
-                        DrawItem.Glow(hex, size * 0.07 * (own.double("glowSize") ?: text.double("scoreGlowSize") ?: 1.0),
-                                      (own.double("glowSpread") ?: text.double("scoreGlowSpread") ?: 1.0).coerceIn(0.2, 2.0),
-                                      (own.double("glowOpacity") ?: text.double("scoreGlowOpacity") ?: 0.6).coerceIn(0.05, 1.0))
-                    }
-                    val graded: Boolean = text.bool(if (home) "homeScoreGradient" else "awayScoreGradient") == true
-                    val shade: DrawItem.Shade? = if (graded && !hollow)
-                        DrawItem.Shade.of(color, own.double("gradientAmount") ?: text.double("scoreGradientAmount") ?: 0.4)
-                        else null
-                    items.add(DrawItem.Label(slot.box, value, font, size, color, outlineColor,
-                                             size * OUTLINE * if (outlineColor != null || hollow) scoreBorder(home) else 1.0,
-                                             hollow, glow = glow, shade = shade))
+                    element.add(DrawItem.Label(slot.box, value, scoreFont, size, color, scoreEdge,
+                                               size * OUTLINE * if (scoreEdge != null || hollow) sharedBorder else 1.0,
+                                               hollow, glow = fx.glow(size * 0.07),
+                                               shade = fx.gradient?.takeIf { !hollow }?.let { DrawItem.Shade.of(color, it) }))
+                    items.addAll(element.tilted(slot.box, fx.angle))
                 }
                 SlotKind.TITLE, SlotKind.VERSUS -> {
                     val value: String = if (slot.kind == SlotKind.VERSUS) "vs" else title
@@ -459,21 +464,36 @@ object PostComposer {
                     val color: String = ink(slot.kind)
                     val outlineColor: String? = edge(slot)
                     val turns: Int = if (slot.kind == SlotKind.TITLE) titleTurns else 0
-                    items.addAll(turned(slot.box, turns) { box: Box ->
-                        if (player != null && slot.kind == SlotKind.TITLE && titleItem.needsStyledDrawing) {
-                            val shown: String = if (titleItem.uppercase) value.uppercase() else value
-                            GameDayComposer.styled(library, shown, box, box.height * slot.fontScale,
-                                GameDayComposer.TextLook(font, color, outlineColor, isHollow(slot.kind), titleItem,
-                                    borderFactor(slot)), measurer)
-                        } else {
-                            val size: Double = shrunk(value, font, box.height * slot.fontScale, box.width)
-                            val shown: String = if (player != null && titleItem.uppercase && slot.kind == SlotKind.TITLE)
-                                value.uppercase() else value
-                            listOf(DrawItem.Label(box, shown, font, size, color, outlineColor,
-                                                  size * OUTLINE * borderFactor(slot), isHollow(slot.kind),
-                                                  fitHeight = true))
+                    val fx: Effects = Effects.of(own(slot.kind))
+                    val styledTitle: Boolean = player != null && slot.kind == SlotKind.TITLE && titleItem.needsStyledDrawing
+                    val upper: Boolean = player != null && titleItem.uppercase && slot.kind == SlotKind.TITLE
+                    val shown: String = if (upper) value.uppercase() else value
+                    val tracking: Double = if (player != null && slot.kind == SlotKind.TITLE) titleItem.tracking else 0.0
+                    val canWrap: Boolean = player == null || slot.kind != SlotKind.TITLE || titleItem.canWrap
+                    val frame: Framed = if (turns == 0) framed(slot, fx, canWrap, shown, font, tracking, format, measurer)
+                                        else Framed(slot.box, slot.fontScale, null)
+                    var drawnSize: Double = frame.box.height * frame.fontScale
+                    val element: List<DrawItem> = if (frame.lines != null) {
+                        listOf(DrawItem.Label(frame.box, frame.lines.joinToString("\n"), font, drawnSize, color, outlineColor,
+                                              drawnSize * OUTLINE * borderFactor(slot), isHollow(slot.kind),
+                                              tracking = tracking * drawnSize, shadow = styledTitle && titleItem.shadow, align = fx.align))
+                    } else {
+                        turned(frame.box, turns) { box: Box ->
+                            if (styledTitle) {
+                                GameDayComposer.styled(library, shown, box, box.height * frame.fontScale,
+                                    GameDayComposer.TextLook(font, color, outlineColor, isHollow(slot.kind), titleItem,
+                                        borderFactor(slot), fx.align), measurer)
+                            } else {
+                                val size: Double = shrunk(value, font, box.height * frame.fontScale, box.width)
+                                drawnSize = size
+                                listOf(DrawItem.Label(box, shown, font, size, color, outlineColor,
+                                                      size * OUTLINE * borderFactor(slot), isHollow(slot.kind),
+                                                      fitHeight = true, align = fx.align))
+                            }
                         }
-                    })
+                    }
+                    items.addAll(element.styledWith(fx, drawnSize).tilted(frame.box, fx.angle))
+                    frames[slot.kind] = frame.box
                 }
                 SlotKind.FIRST_NAME, SlotKind.LAST_NAME, SlotKind.NUMBER, in PlayerLayout.values, in PlayerLayout.labels -> {
                     val value: String = string(slot.kind)
@@ -484,14 +504,22 @@ object PostComposer {
                         in PlayerLayout.labels -> labelSize
                         else                   -> slot.box.height * slot.fontScale
                     }
-                    val size: Double = if (slot.kind == SlotKind.FIRST_NAME || slot.kind == SlotKind.LAST_NAME) wanted * nameShrink
-                                       else shrunk(value, font, wanted, slot.box.width)
-                    items.add(DrawItem.Label(
-                        slot.box, value, font, size, ink(slot.kind), edge(slot), size * OUTLINE * borderFactor(slot),
-                        isHollow(slot.kind),
+                    val fx: Effects = Effects.of(own(slot.kind))
+                    val frame: Framed = framed(slot, fx, true, value, font, 0.0, format, measurer)
+                    val size: Double = when {
+                        frame.lines != null -> frame.box.height * frame.fontScale
+                        slot.kind == SlotKind.FIRST_NAME || slot.kind == SlotKind.LAST_NAME -> wanted * nameShrink
+                        else -> shrunk(value, font, wanted, frame.box.width)
+                    }
+                    val label = DrawItem.Label(
+                        frame.box, frame.lines?.joinToString("\n") ?: value, font, size, ink(slot.kind), edge(slot),
+                        size * OUTLINE * borderFactor(slot), isHollow(slot.kind),
                         alpha = if (slot.kind == SlotKind.NUMBER) text.double("numberOpacity") ?: 0.3 else 1.0,
-                        fitHeight = true
-                    ))
+                        fitHeight = frame.lines == null,
+                        align = fx.align
+                    )
+                    items.addAll(listOf<DrawItem>(label).styledWith(fx, size).tilted(frame.box, fx.angle))
+                    frames[slot.kind] = frame.box
                 }
                 else -> Unit
             }
@@ -500,7 +528,18 @@ object PostComposer {
         val movables: List<Movable> = slots.indices.groupBy { movedNames[it] }.map { (name, indices) ->
             val block: Boolean = slots[indices.first()].kind in
                 listOf(SlotKind.HOME_LOGO, SlotKind.AWAY_LOGO, SlotKind.SPONSOR, SlotKind.SPONSOR2)
-            Movable(name, block, union(indices.map { bases[it] }), union(indices.map { slots[it].box }))
+            val box: Box = union(indices.map { frames[slots[it].kind] ?: slots[it].box })
+            val angle: Double = if (indices.size != 1) 0.0 else Effects.of(text.child("parts").child(
+                when (val kind1: SlotKind = slots[indices.first()].kind) {
+                    SlotKind.HOME_LOGO -> "homeLogo"
+                    SlotKind.AWAY_LOGO -> "awayLogo"
+                    SlotKind.HOME_SCORE -> "homeScore"
+                    SlotKind.AWAY_SCORE -> "awayScore"
+                    SlotKind.SPONSOR -> "sponsor"
+                    SlotKind.SPONSOR2 -> "sponsor2"
+                    else -> partKey(kind1)
+                })).angle
+            Movable(name, block, union(indices.map { bases[it] }), box, angle)
         }.filter { movable -> isVisible(movable.name, league) }
         return Post(format, items, slots, look.bool("photoMono") == true, look.string("photoTintHex"),
                     look.double("photoTintAmount") ?: 0.6, movables,
@@ -515,6 +554,15 @@ object PostComposer {
         val orientation: Orientation = Orientation.of(overlay(library, league, kind)?.orientation ?: look.string("orientation"))
             ?: Orientation.HORIZONTAL
         return orientation.isHorizontal && look.bool("showLogos") != false && look.bool("logosAbove") == true
+    }
+
+    /** A logo or sponsor with the glow and the border of [look]. */
+    internal fun imageItem(box: Box, file: String, look: Node): DrawItem.Picture {
+        val shorter: Double = min(box.width, box.height)
+        val bordered: Boolean = look.bool("border") == true
+        return DrawItem.Picture(box, file, Effects.of(look).glow(shorter * 0.05),
+            if (bordered) look.string("strokeHex") ?: "#FFFFFF" else null,
+            if (bordered) max(shorter * 0.03 * (look.double("borderWidth") ?: 1.0), 0.5) else 0.0)
     }
 
     /** The key of iOS for the own settings of a part of a post. */

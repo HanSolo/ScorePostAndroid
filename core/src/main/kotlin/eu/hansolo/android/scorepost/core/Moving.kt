@@ -16,7 +16,9 @@ data class Offset(val dx: Double = 0.0, val dy: Double = 0.0)
  * Something that can be dragged. [name] is the iOS key, [base] the box without offset, [box] where it is now
  * (both in canvas pixels). Blocks (logos) stay fully on the canvas and line up by their edges too.
  */
-data class Movable(val name: String, val block: Boolean, val base: Box, val box: Box) {
+data class Movable(val name: String, val block: Boolean, val base: Box, val box: Box,
+                   /** Free rotation of a single element; the selection frame turns with it. */
+                   val angle: Double = 0.0) {
     /** Center of [box], or the closest thing to it within [reach] pixels. */
     fun distance(x: Double, y: Double): Double {
         val dx: Double = max(0.0, max(box.x - x, x - box.right))
